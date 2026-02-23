@@ -1,29 +1,72 @@
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Database, Plus, Sparkles } from 'lucide-react';
+import { useGame } from '@/context/GameContext';
 import { Button } from '@/components/ui/button';
+import { Database, Plus, Sparkles, Play, Trash2, Loader2 } from 'lucide-react';
+import { fetchQuizzes, deleteQuiz, SavedQuiz } from '@/lib/quizService';
+import { useToast } from '@/hooks/use-toast';
 
 const HomePage = () => {
   const navigate = useNavigate();
+  const { setStatements, startGame, updateTeamName } = useGame();
+  const { toast } = useToast();
+  const [quizzes, setQuizzes] = useState<SavedQuiz[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    loadQuizzes();
+  }, []);
+
+  const loadQuizzes = async () => {
+    try {
+      setLoading(true);
+      const data = await fetchQuizzes();
+      setQuizzes(data);
+    } catch {
+      toast({ title: 'Erro ao carregar quizzes', variant: 'destructive' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handlePlay = (quiz: SavedQuiz) => {
+    // Set team names
+    quiz.team_names.forEach((name, idx) => {
+      updateTeamName(idx + 1, name);
+    });
+    setStatements(quiz.statements);
+    startGame();
+    navigate('/game');
+  };
+
+  const handleDelete = async (id: string) => {
+    try {
+      await deleteQuiz(id);
+      setQuizzes(prev => prev.filter(q => q.id !== id));
+      toast({ title: 'Quiz excluído' });
+    } catch {
+      toast({ title: 'Erro ao excluir', variant: 'destructive' });
+    }
+  };
 
   return (
-    <div className="min-h-screen bg-background bg-grid-pattern flex items-center justify-center">
-      <div className="max-w-lg mx-auto px-4 text-center space-y-8">
-        {/* Logo / Brand */}
-        <div className="space-y-4">
-          <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-primary/10 border border-primary/30 mb-2">
-            <Database className="w-10 h-10 text-primary" />
+    <div className="min-h-screen bg-background bg-grid-pattern">
+      <div className="max-w-3xl mx-auto px-4 py-8">
+        {/* Header */}
+        <div className="text-center mb-8">
+          <div className="inline-flex items-center gap-2 mb-2">
+            <Database className="w-8 h-8 text-primary" />
+            <h1 className="font-display text-3xl md:text-4xl font-bold text-primary text-glow-primary">
+              DB Quiz
+            </h1>
           </div>
-          <h1 className="font-display text-4xl md:text-5xl font-bold text-primary text-glow-primary">
-            DB Quiz
-          </h1>
-          <p className="text-muted-foreground text-sm md:text-base max-w-sm mx-auto leading-relaxed">
-            Gamificação interativa para aulas de Banco de Dados. 
-            Crie quizzes, divida a turma em equipes e teste o conhecimento!
+          <p className="text-muted-foreground text-sm">
+            Gamificação interativa para aulas de Banco de Dados
           </p>
         </div>
 
         {/* Features */}
-        <div className="grid grid-cols-3 gap-3 text-center">
+        <div className="grid grid-cols-3 gap-3 text-center mb-8">
           {[
             { label: '4 Equipes', value: '🏆' },
             { label: 'Apostas', value: '🎲' },
@@ -36,19 +79,67 @@ const HomePage = () => {
           ))}
         </div>
 
-        {/* CTA */}
-        <Button
-          size="lg"
-          onClick={() => navigate('/setup')}
-          className="font-display gap-2 px-10 py-6 text-base"
-        >
-          <Plus className="w-5 h-5" />
-          Criar Novo Quiz
-        </Button>
+        {/* Create new quiz */}
+        <div className="flex justify-center mb-8">
+          <Button
+            size="lg"
+            onClick={() => navigate('/setup')}
+            className="font-display gap-2 px-10 py-6 text-base"
+          >
+            <Plus className="w-5 h-5" />
+            Criar Novo Quiz
+          </Button>
+        </div>
 
-        <div className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-          <Sparkles className="w-3 h-3" />
-          <span>Configure afirmações, nomeie equipes e comece a jogar</span>
+        {/* Saved quizzes */}
+        <div className="rounded-xl border border-border bg-card p-5">
+          <h2 className="font-display text-sm text-primary mb-4">Quizzes Salvos</h2>
+
+          {loading ? (
+            <div className="flex justify-center py-8">
+              <Loader2 className="w-6 h-6 text-primary animate-spin" />
+            </div>
+          ) : quizzes.length === 0 ? (
+            <div className="text-center py-8">
+              <Sparkles className="w-6 h-6 text-muted-foreground mx-auto mb-2" />
+              <p className="text-sm text-muted-foreground">
+                Nenhum quiz salvo ainda. Crie o primeiro!
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {quizzes.map(quiz => (
+                <div
+                  key={quiz.id}
+                  className="flex items-center justify-between p-4 rounded-lg bg-secondary/30 border border-border/50"
+                >
+                  <div className="flex-1 min-w-0">
+                    <p className="font-display text-sm text-foreground truncate">{quiz.title}</p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {quiz.statements.length} afirmações · {new Date(quiz.created_at).toLocaleDateString('pt-BR')}
+                    </p>
+                  </div>
+                  <div className="flex gap-2 ml-3 shrink-0">
+                    <Button
+                      size="sm"
+                      onClick={() => handlePlay(quiz)}
+                      className="gap-1.5 font-display text-xs"
+                    >
+                      <Play className="w-3.5 h-3.5" /> Jogar
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => handleDelete(quiz.id)}
+                      className="text-muted-foreground hover:text-destructive h-9 w-9 p-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>
