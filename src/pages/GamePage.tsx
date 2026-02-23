@@ -1,16 +1,17 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useGame } from '@/context/GameContext';
+import { Button } from '@/components/ui/button';
 import Scoreboard from '@/components/Scoreboard';
 import BettingPhase from '@/components/BettingPhase';
 import AnsweringPhase from '@/components/AnsweringPhase';
 import ResultPhase from '@/components/ResultPhase';
 import GameHistory from '@/components/GameHistory';
-import { Database } from 'lucide-react';
+import { Database, RotateCcw } from 'lucide-react';
 
 const GamePage = () => {
   const navigate = useNavigate();
-  const { game } = useGame();
+  const { game, resetGame } = useGame();
 
   useEffect(() => {
     if (game.phase === 'setup') navigate('/');
@@ -26,9 +27,19 @@ const GamePage = () => {
             <Database className="w-5 h-5 text-primary" />
             <h1 className="font-display text-lg text-primary text-glow-primary">DB Quiz</h1>
           </div>
-          <div className="font-display text-sm text-muted-foreground">
-            Rodada <span className="text-foreground">{game.currentRound + 1}</span>
-            <span className="text-muted-foreground">/{game.statements.length}</span>
+          <div className="flex items-center gap-3">
+            <div className="font-display text-sm text-muted-foreground">
+              Rodada <span className="text-foreground">{game.currentRound + 1}</span>
+              <span className="text-muted-foreground">/{game.statements.length}</span>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="font-display gap-1.5 text-xs"
+              onClick={() => { resetGame(); navigate('/'); }}
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> Novo Jogo
+            </Button>
           </div>
         </div>
 
