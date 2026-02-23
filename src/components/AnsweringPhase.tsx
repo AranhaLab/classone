@@ -1,13 +1,7 @@
 import { useGame } from '@/context/GameContext';
 import { Button } from '@/components/ui/button';
 import { Check, X } from 'lucide-react';
-
-const teamStyles = [
-  { bg: 'bg-team-1/10', border: 'border-team-1', text: 'text-team-1' },
-  { bg: 'bg-team-2/10', border: 'border-team-2', text: 'text-team-2' },
-  { bg: 'bg-team-3/10', border: 'border-team-3', text: 'text-team-3' },
-  { bg: 'bg-team-4/10', border: 'border-team-4', text: 'text-team-4' },
-];
+import { getTeamStyle } from '@/lib/teamStyles';
 
 const AnsweringPhase = () => {
   const { game, submitAnswer } = useGame();
@@ -25,8 +19,8 @@ const AnsweringPhase = () => {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {game.teams.map(team => {
-          const style = teamStyles[team.id - 1];
+        {game.teams.map((team, idx) => {
+          const style = getTeamStyle(idx);
           const answered = game.currentAnswers[team.id] !== undefined && game.currentAnswers[team.id] !== null;
           const bet = game.currentBets[team.id] || 0;
 

@@ -7,15 +7,14 @@ import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Statement } from '@/types/game';
-import { Plus, Trash2, Play, ClipboardCheck, Edit2, Save, Loader2 } from 'lucide-react';
+import { Plus, Trash2, Play, ClipboardCheck, Edit2, Save, Loader2, UserPlus, UserMinus } from 'lucide-react';
 import { saveQuiz } from '@/lib/quizService';
 import { useToast } from '@/hooks/use-toast';
-
-const teamColors = ['text-team-1', 'text-team-2', 'text-team-3', 'text-team-4'];
+import { getTeamStyle } from '@/lib/teamStyles';
 
 const SetupPage = () => {
   const navigate = useNavigate();
-  const { game, setStatements, startGame, updateTeamName } = useGame();
+  const { game, setStatements, startGame, updateTeamName, addTeam, removeTeam } = useGame();
   const [items, setItems] = useState<Statement[]>(
     game.statements.length > 0
       ? game.statements
@@ -26,6 +25,7 @@ const SetupPage = () => {
   const [quizTitle, setQuizTitle] = useState('');
   const [saving, setSaving] = useState(false);
   const { toast } = useToast();
+
   const addItem = () => {
     setItems(prev => [...prev, { id: prev.length + 1, text: '', isTrue: true }]);
   };
@@ -71,7 +71,7 @@ const SetupPage = () => {
         <div className="text-center mb-8">
           <div className="inline-flex items-center gap-2 mb-2">
             <ClipboardCheck className="w-8 h-8 text-primary" />
-            <h1 className="font-display text-3xl md:text-4xl font-bold text-primary text-glow-primary">
+            <h1 className="font-display text-3xl md:text-4xl font-bold text-primary">
               Aranha Quiz
             </h1>
           </div>
@@ -86,46 +86,70 @@ const SetupPage = () => {
           <Input
             value={quizTitle}
             onChange={e => setQuizTitle(e.target.value)}
-            placeholder="Ex: Quiz sobre Normalização - Aula 5"
+            placeholder="Ex: Quiz de Revisão - Aula 5"
             className="bg-background/50"
           />
         </div>
 
         {/* Teams */}
         <div className="rounded-xl border border-border bg-card p-5 mb-6">
-          <h2 className="font-display text-sm text-primary mb-3">Equipes</h2>
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-display text-sm text-primary">Equipes ({game.teams.length})</h2>
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={addTeam}
+                disabled={game.teams.length >= 8}
+                className="gap-1 text-xs"
+              >
+                <UserPlus className="w-3 h-3" /> Adicionar
+              </Button>
+            </div>
+          </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            {game.teams.map((team, idx) => (
-              <div key={team.id} className="text-center">
-                {editingTeam === team.id ? (
-                  <div className="flex gap-1">
-                    <Input
-                      value={teamNameInput}
-                      onChange={e => setTeamNameInput(e.target.value)}
-                      className="h-8 text-xs"
-                      onKeyDown={e => {
-                        if (e.key === 'Enter') {
-                          updateTeamName(team.id, teamNameInput);
-                          setEditingTeam(null);
-                        }
-                      }}
-                    />
-                    <Button size="sm" variant="ghost" className="h-8 px-2" onClick={() => {
-                      updateTeamName(team.id, teamNameInput);
-                      setEditingTeam(null);
-                    }}>✓</Button>
-                  </div>
-                ) : (
-                  <button
-                    onClick={() => { setEditingTeam(team.id); setTeamNameInput(team.name); }}
-                    className={`font-display text-sm ${teamColors[idx]} hover:underline inline-flex items-center gap-1`}
-                  >
-                    {team.name} <Edit2 className="w-3 h-3" />
-                  </button>
-                )}
-                <p className="text-xs text-muted-foreground mt-1">100 pontos</p>
-              </div>
-            ))}
+            {game.teams.map((team, idx) => {
+              const style = getTeamStyle(idx);
+              return (
+                <div key={team.id} className={`rounded-lg border ${style.border} ${style.bg} p-3 text-center relative`}>
+                  {game.teams.length > 2 && (
+                    <button
+                      onClick={() => removeTeam(team.id)}
+                      className="absolute top-1 right-1 text-muted-foreground hover:text-destructive transition-colors"
+                    >
+                      <UserMinus className="w-3 h-3" />
+                    </button>
+                  )}
+                  {editingTeam === team.id ? (
+                    <div className="flex gap-1">
+                      <Input
+                        value={teamNameInput}
+                        onChange={e => setTeamNameInput(e.target.value)}
+                        className="h-8 text-xs"
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') {
+                            updateTeamName(team.id, teamNameInput);
+                            setEditingTeam(null);
+                          }
+                        }}
+                      />
+                      <Button size="sm" variant="ghost" className="h-8 px-2" onClick={() => {
+                        updateTeamName(team.id, teamNameInput);
+                        setEditingTeam(null);
+                      }}>✓</Button>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => { setEditingTeam(team.id); setTeamNameInput(team.name); }}
+                      className={`font-display text-sm ${style.text} hover:underline inline-flex items-center gap-1`}
+                    >
+                      {team.name} <Edit2 className="w-3 h-3" />
+                    </button>
+                  )}
+                  <p className="text-xs text-muted-foreground mt-1">100 pontos</p>
+                </div>
+              );
+            })}
           </div>
         </div>
 

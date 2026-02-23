@@ -52,6 +52,10 @@ export default {
           2: "hsl(var(--team-2))",
           3: "hsl(var(--team-3))",
           4: "hsl(var(--team-4))",
+          5: "hsl(var(--team-5))",
+          6: "hsl(var(--team-6))",
+          7: "hsl(var(--team-7))",
+          8: "hsl(var(--team-8))",
         },
         sidebar: {
           DEFAULT: "hsl(var(--sidebar-background))",

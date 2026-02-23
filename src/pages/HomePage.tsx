@@ -56,7 +56,7 @@ const HomePage = () => {
         <div className="text-center mb-8">
           <div className="inline-flex items-center gap-2 mb-2">
             <ClipboardCheck className="w-8 h-8 text-primary" />
-            <h1 className="font-display text-3xl md:text-4xl font-bold text-primary text-glow-primary">
+            <h1 className="font-display text-3xl md:text-4xl font-bold text-primary">
               Aranha Quiz
             </h1>
           </div>

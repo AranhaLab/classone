@@ -1,12 +1,6 @@
 import { useGame } from '@/context/GameContext';
 import { ScrollArea } from '@/components/ui/scroll-area';
-
-const teamStyles = [
-  { text: 'text-team-1' },
-  { text: 'text-team-2' },
-  { text: 'text-team-3' },
-  { text: 'text-team-4' },
-];
+import { getTeamStyle } from '@/lib/teamStyles';
 
 const GameHistory = () => {
   const { game } = useGame();
@@ -22,9 +16,9 @@ const GameHistory = () => {
           <thead>
             <tr className="text-muted-foreground">
               <th className="text-left py-1">#</th>
-              {game.teams.map(t => (
-                <th key={t.id} className={`text-center py-1 ${teamStyles[t.id - 1].text}`}>
-                  {t.name.split(' ')[1]}
+              {game.teams.map((t, idx) => (
+                <th key={t.id} className={`text-center py-1 ${getTeamStyle(idx).text}`}>
+                  {t.name.split(' ').slice(-1)[0]}
                 </th>
               ))}
             </tr>
@@ -33,7 +27,7 @@ const GameHistory = () => {
             {Array.from({ length: rounds }).map((_, i) => (
               <tr key={i} className="border-t border-border/50">
                 <td className="py-1 text-muted-foreground">{i + 1}</td>
-                {game.teams.map(team => {
+                {game.teams.map((team, idx) => {
                   const h = team.history[i];
                   return (
                     <td key={team.id} className="text-center py-1">
