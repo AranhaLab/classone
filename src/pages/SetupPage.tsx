@@ -76,7 +76,7 @@ const SetupPage = () => {
             </h1>
           </div>
           <p className="text-muted-foreground text-sm">
-            Gamificação para aulas de Banco de Dados
+            Plataforma de quiz interativo para gamificação em sala de aula
           </p>
         </div>
 
