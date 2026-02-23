@@ -1,0 +1,62 @@
+import { useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useGame } from '@/context/GameContext';
+import Scoreboard from '@/components/Scoreboard';
+import BettingPhase from '@/components/BettingPhase';
+import AnsweringPhase from '@/components/AnsweringPhase';
+import ResultPhase from '@/components/ResultPhase';
+import GameHistory from '@/components/GameHistory';
+import { Database } from 'lucide-react';
+
+const GamePage = () => {
+  const navigate = useNavigate();
+  const { game } = useGame();
+
+  useEffect(() => {
+    if (game.phase === 'setup') navigate('/');
+    if (game.phase === 'finished') navigate('/results');
+  }, [game.phase, navigate]);
+
+  return (
+    <div className="min-h-screen bg-background bg-grid-pattern">
+      <div className="max-w-3xl mx-auto px-4 py-6">
+        {/* Header */}
+        <div className="flex items-center justify-between mb-6">
+          <div className="flex items-center gap-2">
+            <Database className="w-5 h-5 text-primary" />
+            <h1 className="font-display text-lg text-primary text-glow-primary">DB Quiz</h1>
+          </div>
+          <div className="font-display text-sm text-muted-foreground">
+            Rodada <span className="text-foreground">{game.currentRound + 1}</span>
+            <span className="text-muted-foreground">/{game.statements.length}</span>
+          </div>
+        </div>
+
+        {/* Progress */}
+        <div className="w-full h-1 bg-secondary rounded-full mb-6 overflow-hidden">
+          <div
+            className="h-full bg-primary rounded-full transition-all duration-500"
+            style={{ width: `${((game.currentRound) / game.statements.length) * 100}%` }}
+          />
+        </div>
+
+        {/* Scoreboard */}
+        <div className="mb-6">
+          <Scoreboard />
+        </div>
+
+        {/* Current Phase */}
+        <div className="mb-6">
+          {game.phase === 'betting' && <BettingPhase />}
+          {game.phase === 'answering' && <AnsweringPhase />}
+          {game.phase === 'result' && <ResultPhase />}
+        </div>
+
+        {/* History */}
+        <GameHistory />
+      </div>
+    </div>
+  );
+};
+
+export default GamePage;

@@ -1,0 +1,30 @@
+export interface Statement {
+  id: number;
+  text: string;
+  isTrue: boolean;
+}
+
+export interface TeamRound {
+  statementId: number;
+  bet: number;
+  answer: boolean; // what the team answered
+  correct: boolean;
+  pointsAfter: number;
+}
+
+export interface Team {
+  id: number;
+  name: string;
+  points: number;
+  history: TeamRound[];
+}
+
+export interface GameState {
+  teams: Team[];
+  statements: Statement[];
+  currentRound: number; // 0-indexed, -1 means not started
+  phase: 'setup' | 'betting' | 'answering' | 'result' | 'finished';
+  currentTeamIndex: number; // which team is acting (0-3)
+  currentBets: Record<number, number>; // teamId -> bet amount for current round
+  currentAnswers: Record<number, boolean | null>; // teamId -> answer for current round
+}
