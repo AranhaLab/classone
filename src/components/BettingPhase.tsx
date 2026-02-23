@@ -25,12 +25,22 @@ const BettingPhase = () => {
 
   return (
     <div className="space-y-4">
+      {/* Show the statement */}
+      <div className="rounded-xl border border-primary/30 bg-primary/5 p-6 text-center">
+        <p className="text-xs text-primary font-display uppercase tracking-wider mb-2">
+          Afirmação #{game.currentRound + 1}
+        </p>
+        <p className="text-lg font-medium text-foreground leading-relaxed">
+          "{game.statements[game.currentRound].text}"
+        </p>
+      </div>
+
       <div className="text-center">
         <h2 className="font-display text-xl text-primary text-glow-primary mb-1">
           Fase de Apostas
         </h2>
         <p className="text-sm text-muted-foreground">
-          Cada equipe deve apostar antes de ver a afirmação
+          Cada equipe deve apostar seus pontos
         </p>
       </div>
 
