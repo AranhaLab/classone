@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { GameProvider } from "@/context/GameContext";
 import Index from "./pages/Index";
+import SetupPage from "./pages/SetupPage";
 import GamePage from "./pages/GamePage";
 import ResultsPage from "./pages/ResultsPage";
 import NotFound from "./pages/NotFound";
@@ -20,6 +21,7 @@ const App = () => (
         <BrowserRouter>
           <Routes>
             <Route path="/" element={<Index />} />
+            <Route path="/setup" element={<SetupPage />} />
             <Route path="/game" element={<GamePage />} />
             <Route path="/results" element={<ResultsPage />} />
             <Route path="*" element={<NotFound />} />
