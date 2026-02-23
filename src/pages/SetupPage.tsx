@@ -1,0 +1,167 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useGame } from '@/context/GameContext';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Switch } from '@/components/ui/switch';
+import { Label } from '@/components/ui/label';
+import { Statement } from '@/types/game';
+import { Plus, Trash2, Play, Database, Edit2 } from 'lucide-react';
+
+const teamColors = ['text-team-1', 'text-team-2', 'text-team-3', 'text-team-4'];
+
+const SetupPage = () => {
+  const navigate = useNavigate();
+  const { game, setStatements, startGame, updateTeamName } = useGame();
+  const [items, setItems] = useState<Statement[]>(
+    game.statements.length > 0
+      ? game.statements
+      : Array.from({ length: 5 }, (_, i) => ({ id: i + 1, text: '', isTrue: true }))
+  );
+  const [editingTeam, setEditingTeam] = useState<number | null>(null);
+  const [teamNameInput, setTeamNameInput] = useState('');
+
+  const addItem = () => {
+    setItems(prev => [...prev, { id: prev.length + 1, text: '', isTrue: true }]);
+  };
+
+  const removeItem = (id: number) => {
+    setItems(prev => prev.filter(s => s.id !== id).map((s, i) => ({ ...s, id: i + 1 })));
+  };
+
+  const updateItem = (id: number, field: 'text' | 'isTrue', value: string | boolean) => {
+    setItems(prev => prev.map(s => s.id === id ? { ...s, [field]: value } : s));
+  };
+
+  const handleStart = () => {
+    const valid = items.filter(s => s.text.trim().length > 0);
+    if (valid.length < 1) return;
+    setStatements(valid.map((s, i) => ({ ...s, id: i + 1 })));
+    startGame();
+    navigate('/game');
+  };
+
+  const validCount = items.filter(s => s.text.trim().length > 0).length;
+
+  return (
+    <div className="min-h-screen bg-background bg-grid-pattern">
+      <div className="max-w-3xl mx-auto px-4 py-8">
+        {/* Header */}
+        <div className="text-center mb-8">
+          <div className="inline-flex items-center gap-2 mb-2">
+            <Database className="w-8 h-8 text-primary" />
+            <h1 className="font-display text-3xl md:text-4xl font-bold text-primary text-glow-primary">
+              DB Quiz
+            </h1>
+          </div>
+          <p className="text-muted-foreground text-sm">
+            Gamificação para aulas de Banco de Dados
+          </p>
+        </div>
+
+        {/* Teams */}
+        <div className="rounded-xl border border-border bg-card p-5 mb-6">
+          <h2 className="font-display text-sm text-primary mb-3">Equipes</h2>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            {game.teams.map((team, idx) => (
+              <div key={team.id} className="text-center">
+                {editingTeam === team.id ? (
+                  <div className="flex gap-1">
+                    <Input
+                      value={teamNameInput}
+                      onChange={e => setTeamNameInput(e.target.value)}
+                      className="h-8 text-xs"
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') {
+                          updateTeamName(team.id, teamNameInput);
+                          setEditingTeam(null);
+                        }
+                      }}
+                    />
+                    <Button size="sm" variant="ghost" className="h-8 px-2" onClick={() => {
+                      updateTeamName(team.id, teamNameInput);
+                      setEditingTeam(null);
+                    }}>✓</Button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => { setEditingTeam(team.id); setTeamNameInput(team.name); }}
+                    className={`font-display text-sm ${teamColors[idx]} hover:underline inline-flex items-center gap-1`}
+                  >
+                    {team.name} <Edit2 className="w-3 h-3" />
+                  </button>
+                )}
+                <p className="text-xs text-muted-foreground mt-1">100 pontos</p>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Statements */}
+        <div className="rounded-xl border border-border bg-card p-5 mb-6">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="font-display text-sm text-primary">
+              Afirmações ({validCount})
+            </h2>
+            <Button size="sm" variant="outline" onClick={addItem} className="gap-1">
+              <Plus className="w-3 h-3" /> Adicionar
+            </Button>
+          </div>
+
+          <div className="space-y-3">
+            {items.map((item, idx) => (
+              <div key={item.id} className="flex gap-3 items-start p-3 rounded-lg bg-secondary/30 border border-border/50">
+                <span className="font-display text-xs text-muted-foreground mt-2 w-6 shrink-0">
+                  {idx + 1}.
+                </span>
+                <div className="flex-1 space-y-2">
+                  <Textarea
+                    value={item.text}
+                    onChange={e => updateItem(item.id, 'text', e.target.value)}
+                    placeholder="Digite a afirmação..."
+                    className="min-h-[60px] bg-background/50 text-sm resize-none"
+                  />
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Switch
+                        checked={item.isTrue}
+                        onCheckedChange={v => updateItem(item.id, 'isTrue', v)}
+                      />
+                      <Label className={`text-xs font-display ${item.isTrue ? 'text-green-400' : 'text-red-400'}`}>
+                        {item.isTrue ? 'Verdadeiro' : 'Falso'}
+                      </Label>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => removeItem(item.id)}
+                      className="text-muted-foreground hover:text-destructive h-7 px-2"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Start */}
+        <div className="flex justify-center">
+          <Button
+            size="lg"
+            onClick={handleStart}
+            disabled={validCount < 1}
+            className="font-display gap-2 px-8"
+          >
+            <Play className="w-4 h-4" />
+            Iniciar Jogo ({validCount} afirmações)
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default SetupPage;

@@ -47,6 +47,12 @@ export default {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        team: {
+          1: "hsl(var(--team-1))",
+          2: "hsl(var(--team-2))",
+          3: "hsl(var(--team-3))",
+          4: "hsl(var(--team-4))",
+        },
         sidebar: {
           DEFAULT: "hsl(var(--sidebar-background))",
           foreground: "hsl(var(--sidebar-foreground))",
