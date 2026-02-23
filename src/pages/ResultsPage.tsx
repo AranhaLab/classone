@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useGame } from '@/context/GameContext';
 import GameHistory from '@/components/GameHistory';
 import { Button } from '@/components/ui/button';
-import { Trophy, Medal, RotateCcw, Bug } from 'lucide-react';
+import { Trophy, Medal, RotateCcw, ClipboardCheck } from 'lucide-react';
 
 const teamStyles = [
   { text: 'text-team-1', glow: 'text-glow-team-1', border: 'border-team-1', cardGlow: 'card-glow-team-1' },
@@ -37,7 +37,7 @@ const ResultsPage = () => {
     <div className="min-h-screen bg-background bg-grid-pattern flex items-center justify-center">
       <div className="max-w-2xl mx-auto px-4 py-8 w-full">
         <div className="text-center mb-8">
-          <Bug className="w-8 h-8 text-primary mx-auto mb-2" />
+          <ClipboardCheck className="w-8 h-8 text-primary mx-auto mb-2" />
           <h1 className="font-display text-3xl text-primary text-glow-primary mb-2">
             Resultado Final
           </h1>
