@@ -55,9 +55,9 @@ const HomePage = () => {
         {/* Header */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center gap-2 mb-2">
-            <ClipboardCheck className="w-8 h-8 text-primary" />
+            <span className="text-3xl">👨‍🏫</span>
             <h1 className="font-display text-3xl md:text-4xl font-bold text-primary">
-              Aranha Quiz
+              Mestre Do Quiz
             </h1>
           </div>
           <p className="text-muted-foreground text-sm">
