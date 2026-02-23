@@ -141,6 +141,10 @@ const HomePage = () => {
             </div>
           )}
         </div>
+        {/* Footer */}
+        <div className="text-center mt-10 py-4 border-t border-border">
+          <p className="text-xs text-muted-foreground">powered by <span className="font-semibold text-foreground">Vinicius Aranha</span></p>
+        </div>
       </div>
     </div>
   );
