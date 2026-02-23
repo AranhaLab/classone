@@ -7,6 +7,7 @@ import BettingPhase from '@/components/BettingPhase';
 import AnsweringPhase from '@/components/AnsweringPhase';
 import ResultPhase from '@/components/ResultPhase';
 import GameHistory from '@/components/GameHistory';
+import CountdownTimer from '@/components/CountdownTimer';
 import { Database, RotateCcw } from 'lucide-react';
 
 const GamePage = () => {
@@ -14,7 +15,7 @@ const GamePage = () => {
   const { game, resetGame } = useGame();
 
   useEffect(() => {
-    if (game.phase === 'setup') navigate('/');
+    if (game.phase === 'setup') navigate('/setup');
     if (game.phase === 'finished') navigate('/results');
   }, [game.phase, navigate]);
 
@@ -56,7 +57,13 @@ const GamePage = () => {
           <Scoreboard />
         </div>
 
-        {/* Current Phase */}
+        {/* Timer + Current Phase */}
+        {(game.phase === 'betting' || game.phase === 'answering') && (
+          <div className="mb-4">
+            <CountdownTimer />
+          </div>
+        )}
+
         <div className="mb-6">
           {game.phase === 'betting' && <BettingPhase />}
           {game.phase === 'answering' && <AnsweringPhase />}

@@ -1,5 +1,5 @@
-import SetupPage from './SetupPage';
+import HomePage from './HomePage';
 
-const Index = () => <SetupPage />;
+const Index = () => <HomePage />;
 
 export default Index;
