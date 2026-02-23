@@ -8,7 +8,7 @@ import AnsweringPhase from '@/components/AnsweringPhase';
 import ResultPhase from '@/components/ResultPhase';
 import GameHistory from '@/components/GameHistory';
 import CountdownTimer from '@/components/CountdownTimer';
-import { ClipboardCheck, RotateCcw } from 'lucide-react';
+import { ClipboardCheck, RotateCcw, Home } from 'lucide-react';
 
 const GamePage = () => {
   const navigate = useNavigate();
@@ -33,6 +33,14 @@ const GamePage = () => {
               Rodada <span className="text-foreground">{game.currentRound + 1}</span>
               <span className="text-muted-foreground">/{game.statements.length}</span>
             </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="gap-1.5 text-xs"
+              onClick={() => navigate('/')}
+            >
+              <Home className="w-3.5 h-3.5" /> Início
+            </Button>
             <Button
               variant="outline"
               size="sm"

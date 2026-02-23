@@ -7,7 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Statement } from '@/types/game';
-import { Plus, Trash2, Play, ClipboardCheck, Edit2, Save, Loader2, UserPlus, UserMinus } from 'lucide-react';
+import { Plus, Trash2, Play, ClipboardCheck, Edit2, Save, Loader2, UserPlus, UserMinus, ArrowLeft } from 'lucide-react';
 import { saveQuiz } from '@/lib/quizService';
 import { useToast } from '@/hooks/use-toast';
 import { getTeamStyle } from '@/lib/teamStyles';
@@ -67,6 +67,13 @@ const SetupPage = () => {
   return (
     <div className="min-h-screen bg-background bg-grid-pattern">
       <div className="max-w-3xl mx-auto px-4 py-8">
+        {/* Back button */}
+        <div className="mb-4">
+          <Button variant="ghost" size="sm" onClick={() => navigate('/')} className="gap-1.5 text-muted-foreground hover:text-foreground">
+            <ArrowLeft className="w-4 h-4" /> Voltar
+          </Button>
+        </div>
+
         {/* Header */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center gap-2 mb-2">
