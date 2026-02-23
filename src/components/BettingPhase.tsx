@@ -3,13 +3,7 @@ import { useGame } from '@/context/GameContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Coins } from 'lucide-react';
-
-const teamStyles = [
-  { bg: 'bg-team-1/10', border: 'border-team-1', text: 'text-team-1' },
-  { bg: 'bg-team-2/10', border: 'border-team-2', text: 'text-team-2' },
-  { bg: 'bg-team-3/10', border: 'border-team-3', text: 'text-team-3' },
-  { bg: 'bg-team-4/10', border: 'border-team-4', text: 'text-team-4' },
-];
+import { getTeamStyle } from '@/lib/teamStyles';
 
 const BettingPhase = () => {
   const { game, placeBet } = useGame();
@@ -25,7 +19,6 @@ const BettingPhase = () => {
 
   return (
     <div className="space-y-4">
-      {/* Show the statement */}
       <div className="rounded-xl border border-primary/30 bg-primary/5 p-6 text-center">
         <p className="text-xs text-primary font-display uppercase tracking-wider mb-2">
           Afirmação #{game.currentRound + 1}
@@ -36,7 +29,7 @@ const BettingPhase = () => {
       </div>
 
       <div className="text-center">
-        <h2 className="font-display text-xl text-primary text-glow-primary mb-1">
+        <h2 className="font-display text-xl text-primary mb-1">
           Fase de Apostas
         </h2>
         <p className="text-sm text-muted-foreground">
@@ -45,8 +38,8 @@ const BettingPhase = () => {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {game.teams.map(team => {
-          const style = teamStyles[team.id - 1];
+        {game.teams.map((team, idx) => {
+          const style = getTeamStyle(idx);
           const hasBet = game.currentBets[team.id] !== undefined;
 
           if (team.points <= 0) return (

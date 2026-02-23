@@ -1,12 +1,14 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import { GameState, Statement, Team } from '@/types/game';
+import { getDefaultTeamName } from '@/lib/teamStyles';
 
-const DEFAULT_TEAMS: Team[] = [
-  { id: 1, name: 'Equipe Azul', points: 100, history: [] },
-  { id: 2, name: 'Equipe Verde', points: 100, history: [] },
-  { id: 3, name: 'Equipe Laranja', points: 100, history: [] },
-  { id: 4, name: 'Equipe Vermelha', points: 100, history: [] },
-];
+const createDefaultTeams = (count: number): Team[] =>
+  Array.from({ length: count }, (_, i) => ({
+    id: i + 1,
+    name: getDefaultTeamName(i),
+    points: 100,
+    history: [],
+  }));
 
 interface GameContextType {
   game: GameState;
@@ -18,6 +20,8 @@ interface GameContextType {
   nextRound: () => void;
   resetGame: () => void;
   updateTeamName: (teamId: number, name: string) => void;
+  addTeam: () => void;
+  removeTeam: (teamId: number) => void;
 }
 
 const GameContext = createContext<GameContextType | null>(null);
@@ -30,7 +34,7 @@ export const useGame = () => {
 
 export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [game, setGame] = useState<GameState>({
-    teams: DEFAULT_TEAMS.map(t => ({ ...t })),
+    teams: createDefaultTeams(4),
     statements: [],
     currentRound: -1,
     phase: 'setup',
@@ -78,9 +82,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   }, []);
 
-  const revealResult = useCallback(() => {
-    // This is called to process results - we actually process in nextRound
-  }, []);
+  const revealResult = useCallback(() => {}, []);
 
   const nextRound = useCallback(() => {
     setGame(prev => {
@@ -121,7 +123,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const resetGame = useCallback(() => {
     setGame(prev => ({
       ...prev,
-      teams: DEFAULT_TEAMS.map(t => ({ ...t })),
+      teams: createDefaultTeams(4),
       currentRound: -1,
       phase: 'setup',
       currentBets: {},
@@ -136,10 +138,31 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }));
   }, []);
 
+  const addTeam = useCallback(() => {
+    setGame(prev => {
+      if (prev.teams.length >= 8) return prev;
+      const newId = Math.max(0, ...prev.teams.map(t => t.id)) + 1;
+      const newTeam: Team = {
+        id: newId,
+        name: getDefaultTeamName(prev.teams.length),
+        points: 100,
+        history: [],
+      };
+      return { ...prev, teams: [...prev.teams, newTeam] };
+    });
+  }, []);
+
+  const removeTeam = useCallback((teamId: number) => {
+    setGame(prev => {
+      if (prev.teams.length <= 2) return prev;
+      return { ...prev, teams: prev.teams.filter(t => t.id !== teamId) };
+    });
+  }, []);
+
   return (
     <GameContext.Provider value={{
       game, setStatements, startGame, placeBet, submitAnswer,
-      revealResult, nextRound, resetGame, updateTeamName,
+      revealResult, nextRound, resetGame, updateTeamName, addTeam, removeTeam,
     }}>
       {children}
     </GameContext.Provider>
