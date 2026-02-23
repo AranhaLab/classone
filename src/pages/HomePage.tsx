@@ -60,8 +60,8 @@ const HomePage = () => {
               Mestre Do Quiz
             </h1>
           </div>
-          <p className="text-muted-foreground text-sm">
-            Plataforma de quiz interativo para gamificação em sala de aula
+          <p className="text-muted-foreground text-sm max-w-xl mx-auto">
+            O propósito da plataforma é transformar o ambiente de aprendizagem em uma experiência dinâmica e interativa, por meio da gamificação de atividades teóricas. A cada conteúdo ministrado, o professor cria afirmações ou notícias, baseadas na matéria, que os alunos devem classificar como verdadeiras ou falsas. Essa abordagem estimula o pensamento crítico, reforça o conteúdo estudado e incentiva a participação ativa dos alunos, que acumulam pontos a cada acerto, gerando uma competição saudável e motivadora.
           </p>
         </div>
 
