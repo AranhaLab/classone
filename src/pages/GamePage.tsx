@@ -25,8 +25,8 @@ const GamePage = () => {
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-2">
-            <ClipboardCheck className="w-5 h-5 text-primary" />
-            <h1 className="font-display text-lg text-primary">Aranha Quiz</h1>
+            <span className="text-lg">👨‍🏫</span>
+            <h1 className="font-display text-lg text-primary">Mestre Do Quiz</h1>
           </div>
           <div className="flex items-center gap-3">
             <div className="font-display text-sm text-muted-foreground">
