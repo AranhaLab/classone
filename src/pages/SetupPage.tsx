@@ -18,7 +18,7 @@ const SetupPage = () => {
   const [items, setItems] = useState<Statement[]>(
     game.statements.length > 0
       ? game.statements
-      : Array.from({ length: 5 }, (_, i) => ({ id: i + 1, text: '', isTrue: true }))
+      : []
   );
   const [editingTeam, setEditingTeam] = useState<number | null>(null);
   const [teamNameInput, setTeamNameInput] = useState('');
