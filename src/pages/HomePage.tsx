@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useGame } from '@/context/GameContext';
 import { Button } from '@/components/ui/button';
-import { Bug, Plus, Sparkles, Play, Trash2, Loader2 } from 'lucide-react';
+import { ClipboardCheck, Plus, Sparkles, Play, Trash2, Loader2 } from 'lucide-react';
 import { fetchQuizzes, deleteQuiz, SavedQuiz } from '@/lib/quizService';
 import { useToast } from '@/hooks/use-toast';
 
@@ -55,7 +55,7 @@ const HomePage = () => {
         {/* Header */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center gap-2 mb-2">
-            <Bug className="w-8 h-8 text-primary" />
+            <ClipboardCheck className="w-8 h-8 text-primary" />
             <h1 className="font-display text-3xl md:text-4xl font-bold text-primary text-glow-primary">
               Aranha Quiz
             </h1>
