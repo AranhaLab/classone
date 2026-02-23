@@ -7,7 +7,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Statement } from '@/types/game';
-import { Plus, Trash2, Play, Database, Edit2 } from 'lucide-react';
+import { Plus, Trash2, Play, Database, Edit2, Save, Loader2 } from 'lucide-react';
+import { saveQuiz } from '@/lib/quizService';
+import { useToast } from '@/hooks/use-toast';
 
 const teamColors = ['text-team-1', 'text-team-2', 'text-team-3', 'text-team-4'];
 
@@ -21,7 +23,9 @@ const SetupPage = () => {
   );
   const [editingTeam, setEditingTeam] = useState<number | null>(null);
   const [teamNameInput, setTeamNameInput] = useState('');
-
+  const [quizTitle, setQuizTitle] = useState('');
+  const [saving, setSaving] = useState(false);
+  const { toast } = useToast();
   const addItem = () => {
     setItems(prev => [...prev, { id: prev.length + 1, text: '', isTrue: true }]);
   };
@@ -44,6 +48,22 @@ const SetupPage = () => {
 
   const validCount = items.filter(s => s.text.trim().length > 0).length;
 
+  const handleSave = async () => {
+    const valid = items.filter(s => s.text.trim().length > 0);
+    if (valid.length < 1) return;
+    const title = quizTitle.trim() || `Quiz ${new Date().toLocaleDateString('pt-BR')}`;
+    try {
+      setSaving(true);
+      await saveQuiz(title, valid.map((s, i) => ({ ...s, id: i + 1 })), game.teams.map(t => t.name));
+      toast({ title: 'Quiz salvo com sucesso!' });
+      navigate('/');
+    } catch {
+      toast({ title: 'Erro ao salvar quiz', variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-background bg-grid-pattern">
       <div className="max-w-3xl mx-auto px-4 py-8">
@@ -58,6 +78,17 @@ const SetupPage = () => {
           <p className="text-muted-foreground text-sm">
             Gamificação para aulas de Banco de Dados
           </p>
+        </div>
+
+        {/* Quiz Title */}
+        <div className="rounded-xl border border-border bg-card p-5 mb-6">
+          <h2 className="font-display text-sm text-primary mb-3">Título do Quiz</h2>
+          <Input
+            value={quizTitle}
+            onChange={e => setQuizTitle(e.target.value)}
+            placeholder="Ex: Quiz sobre Normalização - Aula 5"
+            className="bg-background/50"
+          />
         </div>
 
         {/* Teams */}
@@ -147,8 +178,18 @@ const SetupPage = () => {
           </div>
         </div>
 
-        {/* Start */}
-        <div className="flex justify-center">
+        {/* Actions */}
+        <div className="flex flex-col sm:flex-row justify-center gap-3">
+          <Button
+            size="lg"
+            variant="outline"
+            onClick={handleSave}
+            disabled={validCount < 1 || saving}
+            className="font-display gap-2 px-8"
+          >
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            Salvar Quiz
+          </Button>
           <Button
             size="lg"
             onClick={handleStart}
