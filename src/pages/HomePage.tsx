@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useGame } from '@/context/GameContext';
 import { Button } from '@/components/ui/button';
-import { ClipboardCheck, Plus, Sparkles, Play, Trash2, Loader2 } from 'lucide-react';
+import { Plus, Sparkles, Play, Trash2, Loader2, Edit2 } from 'lucide-react';
 import { fetchQuizzes, deleteQuiz, SavedQuiz } from '@/lib/quizService';
 import { useToast } from '@/hooks/use-toast';
 
@@ -126,6 +126,14 @@ const HomePage = () => {
                       className="gap-1.5 font-display text-xs"
                     >
                       <Play className="w-3.5 h-3.5" /> Jogar
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => navigate('/setup', { state: { editQuiz: quiz } })}
+                      className="h-9 w-9 p-0"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
                     </Button>
                     <Button
                       size="sm"

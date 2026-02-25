@@ -42,6 +42,26 @@ export async function fetchQuizzes(): Promise<SavedQuiz[]> {
   }));
 }
 
+export async function updateQuiz(id: string, title: string, statements: Statement[], teamNames: string[]): Promise<SavedQuiz> {
+  const { data, error } = await (supabase as any)
+    .from('quizzes')
+    .update({
+      title,
+      statements: JSON.stringify(statements),
+      team_names: JSON.stringify(teamNames),
+    })
+    .eq('id', id)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return {
+    ...data,
+    statements: typeof data.statements === 'string' ? JSON.parse(data.statements) : data.statements,
+    team_names: typeof data.team_names === 'string' ? JSON.parse(data.team_names) : data.team_names,
+  };
+}
+
 export async function deleteQuiz(id: string): Promise<void> {
   const { error } = await (supabase as any)
     .from('quizzes')

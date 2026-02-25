@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useGame } from '@/context/GameContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -7,24 +7,37 @@ import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Statement } from '@/types/game';
-import { Plus, Trash2, Play, ClipboardCheck, Edit2, Save, Loader2, UserPlus, UserMinus, ArrowLeft } from 'lucide-react';
-import { saveQuiz } from '@/lib/quizService';
+import { Plus, Trash2, Play, Edit2, Save, Loader2, UserPlus, UserMinus, ArrowLeft } from 'lucide-react';
+import { saveQuiz, updateQuiz, SavedQuiz } from '@/lib/quizService';
 import { useToast } from '@/hooks/use-toast';
 import { getTeamStyle } from '@/lib/teamStyles';
 
 const SetupPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const editQuiz = (location.state as any)?.editQuiz as SavedQuiz | undefined;
   const { game, setStatements, startGame, updateTeamName, addTeam, removeTeam } = useGame();
   const [items, setItems] = useState<Statement[]>(
-    game.statements.length > 0
-      ? game.statements
-      : []
+    editQuiz
+      ? editQuiz.statements
+      : game.statements.length > 0
+        ? game.statements
+        : []
   );
   const [editingTeam, setEditingTeam] = useState<number | null>(null);
   const [teamNameInput, setTeamNameInput] = useState('');
-  const [quizTitle, setQuizTitle] = useState('');
+  const [quizTitle, setQuizTitle] = useState(editQuiz?.title || '');
   const [saving, setSaving] = useState(false);
   const { toast } = useToast();
+
+  // Pre-fill team names when editing
+  useEffect(() => {
+    if (editQuiz) {
+      editQuiz.team_names.forEach((name, idx) => {
+        updateTeamName(idx + 1, name);
+      });
+    }
+  }, []);
 
   const addItem = () => {
     setItems(prev => [...prev, { id: prev.length + 1, text: '', isTrue: true }]);
@@ -54,8 +67,15 @@ const SetupPage = () => {
     const title = quizTitle.trim() || `Quiz ${new Date().toLocaleDateString('pt-BR')}`;
     try {
       setSaving(true);
-      await saveQuiz(title, valid.map((s, i) => ({ ...s, id: i + 1 })), game.teams.map(t => t.name));
-      toast({ title: 'Quiz salvo com sucesso!' });
+      const statements = valid.map((s, i) => ({ ...s, id: i + 1 }));
+      const teamNames = game.teams.map(t => t.name);
+      if (editQuiz) {
+        await updateQuiz(editQuiz.id, title, statements, teamNames);
+        toast({ title: 'Quiz atualizado com sucesso!' });
+      } else {
+        await saveQuiz(title, statements, teamNames);
+        toast({ title: 'Quiz salvo com sucesso!' });
+      }
       navigate('/');
     } catch {
       toast({ title: 'Erro ao salvar quiz', variant: 'destructive' });
@@ -219,7 +239,7 @@ const SetupPage = () => {
             className="font-display gap-2 px-8"
           >
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-            Salvar Quiz
+            {editQuiz ? 'Atualizar Quiz' : 'Salvar Quiz'}
           </Button>
           <Button
             size="lg"
