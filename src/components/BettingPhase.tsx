@@ -23,9 +23,15 @@ const BettingPhase = () => {
         <p className="text-xs text-primary font-display uppercase tracking-wider mb-2">
           Afirmação #{game.currentRound + 1}
         </p>
-        <p className="text-lg font-medium text-foreground leading-relaxed">
-          "{game.statements[game.currentRound].text}"
-        </p>
+        {game.statements[game.currentRound].contentType === 'code' ? (
+          <pre className="text-left text-sm font-mono bg-background/60 border border-border rounded-md p-3 overflow-x-auto whitespace-pre">
+            <code>{game.statements[game.currentRound].text}</code>
+          </pre>
+        ) : (
+          <p className="text-lg font-medium text-foreground leading-relaxed">
+            "{game.statements[game.currentRound].text}"
+          </p>
+        )}
       </div>
 
       <div className="text-center">
