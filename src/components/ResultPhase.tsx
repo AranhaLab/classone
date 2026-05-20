@@ -33,6 +33,11 @@ const ResultPhase = () => {
           {statement.isTrue ? <Check className="w-4 h-4" /> : <X className="w-4 h-4" />}
           {statement.isTrue ? 'VERDADEIRO' : 'FALSO'}
         </div>
+        {statement.justification && statement.justification.trim().length > 0 && (
+          <p className="mt-4 text-sm text-muted-foreground italic max-w-2xl mx-auto">
+            {statement.justification}
+          </p>
+        )}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

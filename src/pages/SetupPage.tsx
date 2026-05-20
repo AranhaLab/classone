@@ -40,14 +40,14 @@ const SetupPage = () => {
   }, []);
 
   const addItem = () => {
-    setItems(prev => [...prev, { id: prev.length + 1, text: '', isTrue: true }]);
+    setItems(prev => [...prev, { id: prev.length + 1, text: '', isTrue: true, justification: '' }]);
   };
 
   const removeItem = (id: number) => {
     setItems(prev => prev.filter(s => s.id !== id).map((s, i) => ({ ...s, id: i + 1 })));
   };
 
-  const updateItem = (id: number, field: 'text' | 'isTrue', value: string | boolean) => {
+  const updateItem = (id: number, field: 'text' | 'isTrue' | 'justification', value: string | boolean) => {
     setItems(prev => prev.map(s => s.id === id ? { ...s, [field]: value } : s));
   };
 
@@ -204,6 +204,12 @@ const SetupPage = () => {
                     onChange={e => updateItem(item.id, 'text', e.target.value)}
                     placeholder="Digite a afirmação..."
                     className="min-h-[60px] bg-background/50 text-sm resize-none"
+                  />
+                  <Textarea
+                    value={item.justification || ''}
+                    onChange={e => updateItem(item.id, 'justification', e.target.value)}
+                    placeholder="Justificativa da resposta (exibida após a revelação)..."
+                    className="min-h-[50px] bg-background/50 text-xs resize-none"
                   />
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
