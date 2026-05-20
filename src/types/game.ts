@@ -3,6 +3,7 @@ export interface Statement {
   text: string;
   isTrue: boolean;
   justification?: string;
+  contentType?: 'text' | 'code';
 }
 
 export interface TeamRound {
