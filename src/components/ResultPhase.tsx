@@ -1,6 +1,7 @@
 import { useGame } from '@/context/GameContext';
 import { Button } from '@/components/ui/button';
 import { Check, X, ArrowRight } from 'lucide-react';
+import StatementFullscreenModal from './StatementFullscreenModal';
 
 const teamStyles = [
   { text: 'text-team-1', bg: 'bg-team-1/10', border: 'border-team-1' },
@@ -16,35 +17,42 @@ const ResultPhase = () => {
 
   return (
     <div className="space-y-4">
-      <div className={`rounded-xl border p-6 text-center ${
-        statement.isTrue 
-          ? 'border-green-500/50 bg-green-500/10' 
-          : 'border-red-500/50 bg-red-500/10'
-      }`}>
-        <p className="text-xs font-display uppercase tracking-wider mb-2 text-muted-foreground">
-          Afirmação #{game.currentRound + 1}
-        </p>
-        {statement.contentType === 'code' ? (
-          <pre className="text-left text-sm font-mono bg-background/60 border border-border rounded-md p-3 overflow-x-auto whitespace-pre mb-3">
-            <code>{statement.text}</code>
-          </pre>
-        ) : (
-          <p className="text-lg font-medium text-foreground mb-3">"{statement.text}"</p>
-        )}
-        <div className={`inline-flex items-center gap-2 px-4 py-2 rounded-full font-display text-sm ${
+      <StatementFullscreenModal
+        statement={statement}
+        roundNumber={game.currentRound + 1}
+        showAnswer
+        showJustification
+      >
+        <div className={`rounded-xl border p-6 text-center ${
           statement.isTrue 
-            ? 'bg-green-500/20 text-green-400' 
-            : 'bg-red-500/20 text-red-400'
+            ? 'border-green-500/50 bg-green-500/10' 
+            : 'border-red-500/50 bg-red-500/10'
         }`}>
-          {statement.isTrue ? <Check className="w-4 h-4" /> : <X className="w-4 h-4" />}
-          {statement.isTrue ? 'VERDADEIRO' : 'FALSO'}
-        </div>
-        {statement.justification && statement.justification.trim().length > 0 && (
-          <p className="mt-4 text-sm text-muted-foreground italic max-w-2xl mx-auto">
-            {statement.justification}
+          <p className="text-xs font-display uppercase tracking-wider mb-2 text-muted-foreground">
+            Afirmação #{game.currentRound + 1}
           </p>
-        )}
-      </div>
+          {statement.contentType === 'code' ? (
+            <pre className="text-left text-sm font-mono bg-background/60 border border-border rounded-md p-3 overflow-x-auto whitespace-pre mb-3">
+              <code>{statement.text}</code>
+            </pre>
+          ) : (
+            <p className="text-lg font-medium text-foreground mb-3">"{statement.text}"</p>
+          )}
+          <div className={`inline-flex items-center gap-2 px-4 py-2 rounded-full font-display text-sm ${
+            statement.isTrue 
+              ? 'bg-green-500/20 text-green-400' 
+              : 'bg-red-500/20 text-red-400'
+          }`}>
+            {statement.isTrue ? <Check className="w-4 h-4" /> : <X className="w-4 h-4" />}
+            {statement.isTrue ? 'VERDADEIRO' : 'FALSO'}
+          </div>
+          {statement.justification && statement.justification.trim().length > 0 && (
+            <p className="mt-4 text-sm text-muted-foreground italic max-w-2xl mx-auto">
+              {statement.justification}
+            </p>
+          )}
+        </div>
+      </StatementFullscreenModal>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {game.teams.map(team => {
