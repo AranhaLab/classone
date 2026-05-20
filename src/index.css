@@ -6,33 +6,33 @@
 
 @layer base {
   :root {
-    --background: 230 25% 8%;
-    --foreground: 210 40% 95%;
+    --background: 210 40% 98%;
+    --foreground: 230 25% 12%;
 
-    --card: 230 20% 12%;
-    --card-foreground: 210 40% 95%;
+    --card: 0 0% 100%;
+    --card-foreground: 230 25% 12%;
 
-    --popover: 230 20% 12%;
-    --popover-foreground: 210 40% 95%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 230 25% 12%;
 
-    --primary: 200 100% 50%;
-    --primary-foreground: 230 25% 8%;
+    --primary: 200 100% 45%;
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 230 15% 18%;
-    --secondary-foreground: 210 40% 90%;
+    --secondary: 210 30% 94%;
+    --secondary-foreground: 230 25% 18%;
 
-    --muted: 230 15% 15%;
-    --muted-foreground: 215 15% 55%;
+    --muted: 210 30% 94%;
+    --muted-foreground: 215 15% 40%;
 
-    --accent: 280 100% 65%;
-    --accent-foreground: 210 40% 98%;
+    --accent: 280 80% 55%;
+    --accent-foreground: 0 0% 100%;
 
-    --destructive: 0 85% 55%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: 0 85% 50%;
+    --destructive-foreground: 0 0% 100%;
 
-    --border: 230 15% 20%;
-    --input: 230 15% 20%;
-    --ring: 200 100% 50%;
+    --border: 215 20% 88%;
+    --input: 215 20% 88%;
+    --ring: 200 100% 45%;
 
     --radius: 0.75rem;
 
@@ -46,14 +46,14 @@
     --team-7: 15 90% 55%;
     --team-8: 55 90% 50%;
 
-    --sidebar-background: 230 20% 10%;
-    --sidebar-foreground: 210 40% 90%;
-    --sidebar-primary: 200 100% 50%;
-    --sidebar-primary-foreground: 230 25% 8%;
-    --sidebar-accent: 230 15% 18%;
-    --sidebar-accent-foreground: 210 40% 90%;
-    --sidebar-border: 230 15% 20%;
-    --sidebar-ring: 200 100% 50%;
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 230 25% 18%;
+    --sidebar-primary: 200 100% 45%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 210 30% 94%;
+    --sidebar-accent-foreground: 230 25% 18%;
+    --sidebar-border: 215 20% 88%;
+    --sidebar-ring: 200 100% 45%;
   }
 }
 
@@ -79,8 +79,8 @@
 
   .bg-grid-pattern {
     background-image: 
-      linear-gradient(hsl(200 100% 50% / 0.03) 1px, transparent 1px),
-      linear-gradient(90deg, hsl(200 100% 50% / 0.03) 1px, transparent 1px);
+      linear-gradient(hsl(200 100% 40% / 0.06) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(200 100% 40% / 0.06) 1px, transparent 1px);
     background-size: 40px 40px;
   }
 }
