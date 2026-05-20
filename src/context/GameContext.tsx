@@ -158,6 +158,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }));
   }, []);
 
+  const updateTeamPoints = useCallback((teamId: number, points: number) => {
+    setGame(prev => ({
+      ...prev,
+      teams: prev.teams.map(t => t.id === teamId ? { ...t, points: Math.max(1, points) } : t),
+    }));
+  }, []);
+
   const addTeam = useCallback(() => {
     setGame(prev => {
       if (prev.teams.length >= 8) return prev;
