@@ -90,7 +90,7 @@ const QuizPreviewDialog = ({ open, onOpenChange, statements }: Props) => {
 
         <div className="px-5 pb-4 pt-1 shrink-1">
           <div className="flex items-center justify-between gap-2">
-            <Button variant="outline" size="sm" onClick={() => go(-1)} disabled={idx === 1} className="h-8 text-xs">
+            <Button variant="outline" size="sm" onClick={() => go(-1)} disabled={idx === 0} className="h-8 text-xs">
               <ChevronLeft className="w-3 h-3" /> Anterior
             </Button>
             <Button variant="secondary" size="sm" onClick={() => setRevealed(r => !r)} className="h-8 text-xs">
