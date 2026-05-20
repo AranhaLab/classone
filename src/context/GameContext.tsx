@@ -20,6 +20,7 @@ interface GameContextType {
   nextRound: () => void;
   resetGame: () => void;
   updateTeamName: (teamId: number, name: string) => void;
+  updateTeamPoints: (teamId: number, points: number) => void;
   addTeam: () => void;
   removeTeam: (teamId: number) => void;
   editAnswers: () => void;
@@ -56,7 +57,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       phase: 'betting',
       currentBets: {},
       currentAnswers: {},
-      teams: prev.teams.map(t => ({ ...t, points: 100, history: [] })),
+      teams: prev.teams.map(t => ({ ...t, history: [] })),
     }));
   }, []);
 
@@ -157,6 +158,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }));
   }, []);
 
+  const updateTeamPoints = useCallback((teamId: number, points: number) => {
+    setGame(prev => ({
+      ...prev,
+      teams: prev.teams.map(t => t.id === teamId ? { ...t, points: Math.max(1, points) } : t),
+    }));
+  }, []);
+
   const addTeam = useCallback(() => {
     setGame(prev => {
       if (prev.teams.length >= 8) return prev;
@@ -181,7 +189,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   return (
     <GameContext.Provider value={{
       game, setStatements, startGame, placeBet, submitAnswer,
-      revealResult, nextRound, resetGame, updateTeamName, addTeam, removeTeam,
+      revealResult, nextRound, resetGame, updateTeamName, updateTeamPoints, addTeam, removeTeam,
       editAnswers,
     }}>
       {children}
