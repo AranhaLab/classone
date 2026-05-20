@@ -191,7 +191,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       game, setStatements, startGame, placeBet, submitAnswer,
       revealResult, nextRound, resetGame, updateTeamName, updateTeamPoints, addTeam, removeTeam,
       editAnswers,
-    }}
+    }}>
       {children}
     </GameContext.Provider>
   );
