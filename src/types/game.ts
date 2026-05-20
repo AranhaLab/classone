@@ -2,6 +2,7 @@ export interface Statement {
   id: number;
   text: string;
   isTrue: boolean;
+  justification?: string;
 }
 
 export interface TeamRound {
