@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { useGame } from '@/context/GameContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Coins, Check, X } from 'lucide-react';
+import { Coins, Check, X, Pencil } from 'lucide-react';
 import { getTeamStyle } from '@/lib/teamStyles';
 import StatementFullscreenModal from './StatementFullscreenModal';
 
 const BettingPhase = () => {
   const { game, placeBet, submitAnswer } = useGame();
   const [bets, setBets] = useState<Record<number, string>>({});
+  const [editingAnswer, setEditingAnswer] = useState<Record<number, boolean>>({});
 
   const handleBet = (teamId: number) => {
     const amount = parseInt(bets[teamId] || '0');
@@ -101,20 +102,30 @@ const BettingPhase = () => {
               {/* Resposta */}
               <div>
                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-display mb-1">Resposta</p>
-                {hasAnswered ? (
-                  <p className={`font-display text-sm ${style.text} flex items-center gap-1`}>
-                    {answer ? (
-                      <><Check className="w-4 h-4" /> Verdadeiro</>
-                    ) : (
-                      <><X className="w-4 h-4" /> Falso</>
-                    )}
-                  </p>
+                {hasAnswered && !editingAnswer[team.id] ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <p className={`font-display text-sm ${style.text} flex items-center gap-1`}>
+                      {answer ? (
+                        <><Check className="w-4 h-4" /> Verdadeiro</>
+                      ) : (
+                        <><X className="w-4 h-4" /> Falso</>
+                      )}
+                    </p>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setEditingAnswer(p => ({ ...p, [team.id]: true }))}
+                      className="h-7 px-2 text-xs"
+                    >
+                      <Pencil className="w-3 h-3 mr-1" /> Editar
+                    </Button>
+                  </div>
                 ) : (
                   <div className="flex gap-2">
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => submitAnswer(team.id, true)}
+                      onClick={() => { submitAnswer(team.id, true); setEditingAnswer(p => ({ ...p, [team.id]: false })); }}
                       className="flex-1 border-green-500/50 text-green-400 hover:bg-green-500/10"
                     >
                       <Check className="w-4 h-4 mr-1" /> Verdadeiro
@@ -122,7 +133,7 @@ const BettingPhase = () => {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => submitAnswer(team.id, false)}
+                      onClick={() => { submitAnswer(team.id, false); setEditingAnswer(p => ({ ...p, [team.id]: false })); }}
                       className="flex-1 border-red-500/50 text-red-400 hover:bg-red-500/10"
                     >
                       <X className="w-4 h-4 mr-1" /> Falso
