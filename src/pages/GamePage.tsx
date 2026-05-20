@@ -15,9 +15,9 @@ const GamePage = () => {
   const { game, resetGame } = useGame();
 
   useEffect(() => {
-    if (game.phase === 'setup') navigate('/setup');
+    if (game.phase === 'setup' || game.statements.length === 0) navigate('/');
     if (game.phase === 'finished') navigate('/results');
-  }, [game.phase, navigate]);
+  }, [game.phase, game.statements.length, navigate]);
 
   return (
     <div className="min-h-screen bg-background bg-grid-pattern">

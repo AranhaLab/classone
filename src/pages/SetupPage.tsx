@@ -54,8 +54,9 @@ const SetupPage = () => {
   const handleStart = () => {
     const valid = items.filter(s => s.text.trim().length > 0);
     if (valid.length < 1) return;
-    setStatements(valid.map((s, i) => ({ ...s, id: i + 1 })));
-    startGame();
+    const statements = valid.map((s, i) => ({ ...s, id: i + 1 }));
+    setStatements(statements);
+    startGame(statements);
     navigate('/game');
   };
 
