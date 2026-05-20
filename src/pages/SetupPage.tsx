@@ -12,6 +12,7 @@ import { saveQuiz, updateQuiz, SavedQuiz } from '@/lib/quizService';
 import { useToast } from '@/hooks/use-toast';
 import { getTeamStyle } from '@/lib/teamStyles';
 import QuizPreviewDialog from '@/components/QuizPreviewDialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 
 const SetupPage = () => {
   const navigate = useNavigate();
@@ -30,6 +31,7 @@ const SetupPage = () => {
   const [quizTitle, setQuizTitle] = useState(editQuiz?.title || '');
   const [saving, setSaving] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [pointsDialogOpen, setPointsDialogOpen] = useState(false);
   const { toast } = useToast();
 
   // Pre-fill team names when editing
@@ -56,9 +58,16 @@ const SetupPage = () => {
   const handleStart = () => {
     const valid = items.filter(s => s.text.trim().length > 0);
     if (valid.length < 1) return;
+    setPointsDialogOpen(true);
+  };
+
+  const confirmStart = () => {
+    const valid = items.filter(s => s.text.trim().length > 0);
+    if (valid.length < 1) return;
     const statements = valid.map((s, i) => ({ ...s, id: i + 1 }));
     setStatements(statements);
     startGame(statements);
+    setPointsDialogOpen(false);
     navigate('/game');
   };
 
@@ -305,6 +314,43 @@ const SetupPage = () => {
         </div>
 
         <QuizPreviewDialog open={previewOpen} onOpenChange={setPreviewOpen} statements={items} />
+
+        <Dialog open={pointsDialogOpen} onOpenChange={setPointsDialogOpen}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle className="font-display text-primary">Pontuação Inicial</DialogTitle>
+              <DialogDescription>
+                Defina a pontuação inicial de cada equipe antes de começar.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3 py-2">
+              {game.teams.map((team, idx) => {
+                const style = getTeamStyle(idx);
+                return (
+                  <div key={team.id} className={`flex items-center justify-between rounded-lg border ${style.border} ${style.bg} px-3 py-2`}>
+                    <span className={`font-display text-sm ${style.text}`}>{team.name}</span>
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="number"
+                        min={1}
+                        value={team.points}
+                        onChange={e => updateTeamPoints(team.id, parseInt(e.target.value) || 1)}
+                        className="w-20 h-8 text-sm text-center bg-background border border-border rounded px-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                      />
+                      <span className="text-xs text-muted-foreground">pts</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setPointsDialogOpen(false)}>Cancelar</Button>
+              <Button onClick={confirmStart} className="font-display gap-2">
+                <Play className="w-4 h-4" /> Começar
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         {/* Footer */}
         <div className="text-center mt-10 py-4 border-t border-border">
