@@ -1,6 +1,7 @@
 import { useGame } from '@/context/GameContext';
 import { Button } from '@/components/ui/button';
 import { Check, X, ArrowRight } from 'lucide-react';
+import StatementFullscreenModal from './StatementFullscreenModal';
 
 const teamStyles = [
   { text: 'text-team-1', bg: 'bg-team-1/10', border: 'border-team-1' },

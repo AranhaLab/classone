@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Coins, Check, X } from 'lucide-react';
 import { getTeamStyle } from '@/lib/teamStyles';
+import StatementFullscreenModal from './StatementFullscreenModal';
 
 const BettingPhase = () => {
   const { game, placeBet, submitAnswer } = useGame();

@@ -2,6 +2,7 @@ import { useGame } from '@/context/GameContext';
 import { Button } from '@/components/ui/button';
 import { Check, X } from 'lucide-react';
 import { getTeamStyle } from '@/lib/teamStyles';
+import StatementFullscreenModal from './StatementFullscreenModal';
 
 const AnsweringPhase = () => {
   const { game, submitAnswer } = useGame();
