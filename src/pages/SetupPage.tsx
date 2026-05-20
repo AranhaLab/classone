@@ -176,7 +176,16 @@ const SetupPage = () => {
                       {team.name} <Edit2 className="w-3 h-3" />
                     </button>
                   )}
-                  <p className="text-xs text-muted-foreground mt-1">100 pontos</p>
+                  <div className="mt-1 flex items-center justify-center gap-1">
+                    <input
+                      type="number"
+                      min={1}
+                      value={team.points}
+                      onChange={e => updateTeamPoints(team.id, parseInt(e.target.value) || 1)}
+                      className="w-16 h-6 text-xs text-center bg-background/60 border border-border rounded px-1 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                    />
+                    <span className="text-[10px] text-muted-foreground">pts</span>
+                  </div>
                 </div>
               );
             })}
