@@ -62,11 +62,15 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const placeBet = useCallback((teamId: number, amount: number) => {
     setGame(prev => {
       const newBets = { ...prev.currentBets, [teamId]: amount };
-      const allBetsPlaced = prev.teams.every(t => newBets[t.id] !== undefined);
+      const allComplete = prev.teams.every(
+        t => newBets[t.id] !== undefined &&
+             prev.currentAnswers[t.id] !== undefined &&
+             prev.currentAnswers[t.id] !== null
+      );
       return {
         ...prev,
         currentBets: newBets,
-        phase: allBetsPlaced ? 'answering' : 'betting',
+        phase: allComplete ? 'result' : 'betting',
       };
     });
   }, []);
@@ -74,11 +78,15 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const submitAnswer = useCallback((teamId: number, answer: boolean) => {
     setGame(prev => {
       const newAnswers = { ...prev.currentAnswers, [teamId]: answer };
-      const allAnswered = prev.teams.every(t => newAnswers[t.id] !== null && newAnswers[t.id] !== undefined);
+      const allComplete = prev.teams.every(
+        t => prev.currentBets[t.id] !== undefined &&
+             newAnswers[t.id] !== undefined &&
+             newAnswers[t.id] !== null
+      );
       return {
         ...prev,
         currentAnswers: newAnswers,
-        phase: allAnswered ? 'result' : 'answering',
+        phase: allComplete ? 'result' : 'betting',
       };
     });
   }, []);
