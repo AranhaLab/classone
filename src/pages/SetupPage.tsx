@@ -7,10 +7,11 @@ import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Statement } from '@/types/game';
-import { Plus, Trash2, Play, Edit2, Save, Loader2, UserPlus, UserMinus, ArrowLeft } from 'lucide-react';
+import { Plus, Trash2, Play, Edit2, Save, Loader2, UserPlus, UserMinus, ArrowLeft, Eye } from 'lucide-react';
 import { saveQuiz, updateQuiz, SavedQuiz } from '@/lib/quizService';
 import { useToast } from '@/hooks/use-toast';
 import { getTeamStyle } from '@/lib/teamStyles';
+import QuizPreviewDialog from '@/components/QuizPreviewDialog';
 
 const SetupPage = () => {
   const navigate = useNavigate();
@@ -28,6 +29,7 @@ const SetupPage = () => {
   const [teamNameInput, setTeamNameInput] = useState('');
   const [quizTitle, setQuizTitle] = useState(editQuiz?.title || '');
   const [saving, setSaving] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const { toast } = useToast();
 
   // Pre-fill team names when editing
@@ -265,6 +267,16 @@ const SetupPage = () => {
           <Button
             size="lg"
             variant="outline"
+            onClick={() => setPreviewOpen(true)}
+            disabled={validCount < 1}
+            className="font-display gap-2 px-8"
+          >
+            <Eye className="w-4 h-4" />
+            Preview
+          </Button>
+          <Button
+            size="lg"
+            variant="outline"
             onClick={handleSave}
             disabled={validCount < 1 || saving}
             className="font-display gap-2 px-8"
@@ -282,6 +294,8 @@ const SetupPage = () => {
             Iniciar Jogo ({validCount} afirmações)
           </Button>
         </div>
+
+        <QuizPreviewDialog open={previewOpen} onOpenChange={setPreviewOpen} statements={items} />
 
         {/* Footer */}
         <div className="text-center mt-10 py-4 border-t border-border">
