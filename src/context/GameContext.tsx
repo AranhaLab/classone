@@ -22,6 +22,7 @@ interface GameContextType {
   updateTeamName: (teamId: number, name: string) => void;
   addTeam: () => void;
   removeTeam: (teamId: number) => void;
+  editAnswers: () => void;
 }
 
 const GameContext = createContext<GameContextType | null>(null);
@@ -145,6 +146,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }));
   }, []);
 
+  const editAnswers = useCallback(() => {
+    setGame(prev => ({ ...prev, phase: 'betting' }));
+  }, []);
+
   const updateTeamName = useCallback((teamId: number, name: string) => {
     setGame(prev => ({
       ...prev,
@@ -177,6 +182,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     <GameContext.Provider value={{
       game, setStatements, startGame, placeBet, submitAnswer,
       revealResult, nextRound, resetGame, updateTeamName, addTeam, removeTeam,
+      editAnswers,
     }}>
       {children}
     </GameContext.Provider>
