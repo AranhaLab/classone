@@ -62,7 +62,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const placeBet = useCallback((teamId: number, amount: number) => {
     setGame(prev => {
       const newBets = { ...prev.currentBets, [teamId]: amount };
-      const allComplete = prev.teams.every(
+      const activeTeams = prev.teams.filter(t => t.points > 0);
+      const allComplete = activeTeams.every(
         t => newBets[t.id] !== undefined &&
              prev.currentAnswers[t.id] !== undefined &&
              prev.currentAnswers[t.id] !== null
@@ -78,7 +79,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const submitAnswer = useCallback((teamId: number, answer: boolean) => {
     setGame(prev => {
       const newAnswers = { ...prev.currentAnswers, [teamId]: answer };
-      const allComplete = prev.teams.every(
+      const activeTeams = prev.teams.filter(t => t.points > 0);
+      const allComplete = activeTeams.every(
         t => prev.currentBets[t.id] !== undefined &&
              newAnswers[t.id] !== undefined &&
              newAnswers[t.id] !== null
@@ -116,7 +118,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
 
       const nextRound = prev.currentRound + 1;
-      const isFinished = nextRound >= prev.statements.length;
+      const teamsWithPoints = updatedTeams.filter(t => t.points > 0);
+      const isFinished =
+        nextRound >= prev.statements.length ||
+        teamsWithPoints.length <= 1;
 
       return {
         ...prev,
