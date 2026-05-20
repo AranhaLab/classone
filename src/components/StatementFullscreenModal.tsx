@@ -1,4 +1,4 @@
-import { useState }  from 'react';
+import { useState } from 'react';
 import { Statement } from '@/types/game';
 import { Button } from '@/components/ui/button';
 import { Maximize2, Minimize2, Check, X } from 'lucide-react';
@@ -6,10 +6,18 @@ import { Maximize2, Minimize2, Check, X } from 'lucide-react';
 interface Props {
   statement: Statement;
   roundNumber: number;
+  showAnswer?: boolean;
+  showJustification?: boolean;
   children: React.ReactNode;
 }
 
-const StatementFullscreenModal = ({ statement, roundNumber, children }: Props) => {
+const StatementFullscreenModal = ({
+  statement,
+  roundNumber,
+  showAnswer = false,
+  showJustification = false,
+  children,
+}: Props) => {
   const [open, setOpen] = useState(false);
 
   return (
@@ -51,21 +59,23 @@ const StatementFullscreenModal = ({ statement, roundNumber, children }: Props) =
                 </p>
               )}
 
-              {'justification' in statement && statement.justification && statement.justification.trim().length > 0 && (
-                <p className="mt-8 text-xl md:text-2xl text-muted-foreground italic text-center max-w-4xl mx-auto">
-                  {statement.justification}
-                </p>
-              )}
-
-              {'isTrue' in statement && (
-                <div className={`mt-8 inline-flex items-center gap-3 px-6 py-3 rounded-full font-display text-xl md:text-2xl mx-auto w-full justify-center ${
-                  statement.isTrue
-                    ? 'bg-green-500/20 text-green-400'
-                    : 'bg-red-500/20 text-red-400'
-                }`}>
+              {showAnswer && (
+                <div
+                  className={`mt-8 inline-flex items-center gap-3 px-6 py-3 rounded-full font-display text-xl md:text-2xl mx-auto w-full justify-center ${
+                    statement.isTrue
+                      ? 'bg-green-500/20 text-green-400'
+                      : 'bg-red-500/20 text-red-400'
+                  }`}
+                >
                   {statement.isTrue ? <Check className="w-6 h-6" /> : <X className="w-6 h-6" />}
                   {statement.isTrue ? 'VERDADEIRO' : 'FALSO'}
                 </div>
+              )}
+
+              {showJustification && statement.justification && statement.justification.trim().length > 0 && (
+                <p className="mt-8 text-xl md:text-2xl text-muted-foreground italic text-center max-w-4xl mx-auto">
+                  {statement.justification}
+                </p>
               )}
             </div>
           </div>
