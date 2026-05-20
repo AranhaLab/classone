@@ -20,6 +20,7 @@ interface GameContextType {
   nextRound: () => void;
   resetGame: () => void;
   updateTeamName: (teamId: number, name: string) => void;
+  updateTeamPoints: (teamId: number, points: number) => void;
   addTeam: () => void;
   removeTeam: (teamId: number) => void;
   editAnswers: () => void;
