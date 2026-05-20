@@ -20,20 +20,25 @@ const BettingPhase = () => {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-primary/30 bg-primary/5 p-6 text-center">
-        <p className="text-xs text-primary font-display uppercase tracking-wider mb-2">
-          Afirmação #{game.currentRound + 1}
-        </p>
-        {game.statements[game.currentRound].contentType === 'code' ? (
-          <pre className="text-left text-sm font-mono bg-background/60 border border-border rounded-md p-3 overflow-x-auto whitespace-pre">
-            <code>{game.statements[game.currentRound].text}</code>
-          </pre>
-        ) : (
-          <p className="text-lg font-medium text-foreground leading-relaxed">
-            "{game.statements[game.currentRound].text}"
+      <StatementFullscreenModal
+        statement={game.statements[game.currentRound]}
+        roundNumber={game.currentRound + 1}
+      >
+        <div className="rounded-xl border border-primary/30 bg-primary/5 p-6 text-center">
+          <p className="text-xs text-primary font-display uppercase tracking-wider mb-2">
+            Afirmação #{game.currentRound + 1}
           </p>
-        )}
-      </div>
+          {game.statements[game.currentRound].contentType === 'code' ? (
+            <pre className="text-left text-sm font-mono bg-background/60 border border-border rounded-md p-3 overflow-x-auto whitespace-pre">
+              <code>{game.statements[game.currentRound].text}</code>
+            </pre>
+          ) : (
+            <p className="text-lg font-medium text-foreground leading-relaxed">
+              "{game.statements[game.currentRound].text}"
+            </p>
+          )}
+        </div>
+      </StatementFullscreenModal>
 
       <div className="text-center">
         <h2 className="font-display text-xl text-primary mb-1">

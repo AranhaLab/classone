@@ -10,14 +10,16 @@ const AnsweringPhase = () => {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-primary/30 bg-primary/5 p-6 text-center">
-        <p className="text-xs text-primary font-display uppercase tracking-wider mb-2">
-          Afirmação #{game.currentRound + 1}
-        </p>
-        <p className="text-lg font-medium text-foreground leading-relaxed">
-          "{statement.text}"
-        </p>
-      </div>
+      <StatementFullscreenModal statement={statement} roundNumber={game.currentRound + 1}>
+        <div className="rounded-xl border border-primary/30 bg-primary/5 p-6 text-center">
+          <p className="text-xs text-primary font-display uppercase tracking-wider mb-2">
+            Afirmação #{game.currentRound + 1}
+          </p>
+          <p className="text-lg font-medium text-foreground leading-relaxed">
+            "{statement.text}"
+          </p>
+        </div>
+      </StatementFullscreenModal>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {game.teams.map((team, idx) => {
