@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { useGame } from '@/context/GameContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Coins } from 'lucide-react';
+import { Coins, Check, X } from 'lucide-react';
 import { getTeamStyle } from '@/lib/teamStyles';
 
 const BettingPhase = () => {
-  const { game, placeBet } = useGame();
+  const { game, placeBet, submitAnswer } = useGame();
   const [bets, setBets] = useState<Record<number, string>>({});
 
   const handleBet = (teamId: number) => {
@@ -30,10 +30,10 @@ const BettingPhase = () => {
 
       <div className="text-center">
         <h2 className="font-display text-xl text-primary mb-1">
-          Fase de Apostas
+          Apostas & Respostas
         </h2>
         <p className="text-sm text-muted-foreground">
-          Cada equipe deve apostar seus pontos
+          Cada equipe define sua aposta e responde Verdadeiro ou Falso
         </p>
       </div>
 
@@ -41,6 +41,8 @@ const BettingPhase = () => {
         {game.teams.map((team, idx) => {
           const style = getTeamStyle(idx);
           const hasBet = game.currentBets[team.id] !== undefined;
+          const answer = game.currentAnswers[team.id];
+          const hasAnswered = answer !== undefined && answer !== null;
 
           if (team.points <= 0) return (
             <div key={team.id} className={`rounded-lg border ${style.border} ${style.bg} p-4 opacity-50`}>
@@ -50,38 +52,72 @@ const BettingPhase = () => {
           );
 
           return (
-            <div key={team.id} className={`rounded-lg border ${style.border} ${style.bg} p-4`}>
-              <div className="flex items-center justify-between mb-2">
+            <div key={team.id} className={`rounded-lg border ${style.border} ${style.bg} p-4 space-y-3`}>
+              <div className="flex items-center justify-between">
                 <p className={`font-display text-sm ${style.text}`}>{team.name}</p>
                 <span className="text-xs text-muted-foreground">{team.points} pts</span>
               </div>
-              {hasBet ? (
-                <div className="flex items-center gap-2">
-                  <Coins className={`w-4 h-4 ${style.text}`} />
-                  <span className={`font-display font-bold ${style.text}`}>
-                    {game.currentBets[team.id]} pontos apostados
-                  </span>
-                </div>
-              ) : (
-                <div className="flex gap-2">
-                  <Input
-                    type="number"
-                    min={1}
-                    max={team.points}
-                    placeholder={`1 - ${team.points}`}
-                    value={bets[team.id] || ''}
-                    onChange={e => setBets(prev => ({ ...prev, [team.id]: e.target.value }))}
-                    className="h-9 bg-background/50"
-                  />
-                  <Button
-                    size="sm"
-                    onClick={() => handleBet(team.id)}
-                    className="shrink-0"
-                  >
-                    Apostar
-                  </Button>
-                </div>
-              )}
+
+              {/* Aposta */}
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-display mb-1">Aposta</p>
+                {hasBet ? (
+                  <div className="flex items-center gap-2">
+                    <Coins className={`w-4 h-4 ${style.text}`} />
+                    <span className={`font-display font-bold ${style.text}`}>
+                      {game.currentBets[team.id]} pontos
+                    </span>
+                  </div>
+                ) : (
+                  <div className="flex gap-2">
+                    <Input
+                      type="number"
+                      min={1}
+                      max={team.points}
+                      placeholder={`1 - ${team.points}`}
+                      value={bets[team.id] || ''}
+                      onChange={e => setBets(prev => ({ ...prev, [team.id]: e.target.value }))}
+                      className="h-9 bg-background/50"
+                    />
+                    <Button size="sm" onClick={() => handleBet(team.id)} className="shrink-0">
+                      Apostar
+                    </Button>
+                  </div>
+                )}
+              </div>
+
+              {/* Resposta */}
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-display mb-1">Resposta</p>
+                {hasAnswered ? (
+                  <p className={`font-display text-sm ${style.text} flex items-center gap-1`}>
+                    {answer ? (
+                      <><Check className="w-4 h-4" /> Verdadeiro</>
+                    ) : (
+                      <><X className="w-4 h-4" /> Falso</>
+                    )}
+                  </p>
+                ) : (
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => submitAnswer(team.id, true)}
+                      className="flex-1 border-green-500/50 text-green-400 hover:bg-green-500/10"
+                    >
+                      <Check className="w-4 h-4 mr-1" /> Verdadeiro
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => submitAnswer(team.id, false)}
+                      className="flex-1 border-red-500/50 text-red-400 hover:bg-red-500/10"
+                    >
+                      <X className="w-4 h-4 mr-1" /> Falso
+                    </Button>
+                  </div>
+                )}
+              </div>
             </div>
           );
         })}
