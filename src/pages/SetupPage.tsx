@@ -40,14 +40,14 @@ const SetupPage = () => {
   }, []);
 
   const addItem = () => {
-    setItems(prev => [...prev, { id: prev.length + 1, text: '', isTrue: true, justification: '' }]);
+    setItems(prev => [...prev, { id: prev.length + 1, text: '', isTrue: true, justification: '', contentType: 'text' }]);
   };
 
   const removeItem = (id: number) => {
     setItems(prev => prev.filter(s => s.id !== id).map((s, i) => ({ ...s, id: i + 1 })));
   };
 
-  const updateItem = (id: number, field: 'text' | 'isTrue' | 'justification', value: string | boolean) => {
+  const updateItem = (id: number, field: 'text' | 'isTrue' | 'justification' | 'contentType', value: string | boolean) => {
     setItems(prev => prev.map(s => s.id === id ? { ...s, [field]: value } : s));
   };
 
@@ -199,11 +199,35 @@ const SetupPage = () => {
                   {idx + 1}.
                 </span>
                 <div className="flex-1 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <Label className="text-[10px] uppercase tracking-wider text-muted-foreground font-display">Tipo:</Label>
+                    <div className="flex gap-1">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={item.contentType !== 'code' ? 'default' : 'outline'}
+                        onClick={() => updateItem(item.id, 'contentType', 'text')}
+                        className="h-6 px-2 text-xs"
+                      >
+                        Texto
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={item.contentType === 'code' ? 'default' : 'outline'}
+                        onClick={() => updateItem(item.id, 'contentType', 'code')}
+                        className="h-6 px-2 text-xs"
+                      >
+                        Código
+                      </Button>
+                    </div>
+                  </div>
                   <Textarea
                     value={item.text}
                     onChange={e => updateItem(item.id, 'text', e.target.value)}
-                    placeholder="Digite a afirmação..."
-                    className="min-h-[60px] bg-background/50 text-sm resize-none"
+                    placeholder={item.contentType === 'code' ? 'Cole o código aqui (a formatação será preservada)...' : 'Digite a afirmação...'}
+                    className={`min-h-[60px] bg-background/50 text-sm resize-none ${item.contentType === 'code' ? 'font-mono whitespace-pre' : ''}`}
+                    spellCheck={item.contentType !== 'code'}
                   />
                   <Textarea
                     value={item.justification || ''}
