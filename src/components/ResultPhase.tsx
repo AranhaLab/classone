@@ -1,6 +1,6 @@
 import { useGame } from '@/context/GameContext';
 import { Button } from '@/components/ui/button';
-import { Check, X, ArrowRight } from 'lucide-react';
+import { Check, X, ArrowRight, Pencil } from 'lucide-react';
 import StatementFullscreenModal from './StatementFullscreenModal';
 
 const teamStyles = [
@@ -11,7 +11,7 @@ const teamStyles = [
 ];
 
 const ResultPhase = () => {
-  const { game, nextRound } = useGame();
+  const { game, nextRound, editAnswers } = useGame();
   const statement = game.statements[game.currentRound];
   const isLast = game.currentRound >= game.statements.length - 1;
 
@@ -79,7 +79,10 @@ const ResultPhase = () => {
         })}
       </div>
 
-      <div className="flex justify-center pt-2">
+      <div className="flex justify-center gap-2 pt-2">
+        <Button onClick={editAnswers} variant="outline" size="lg" className="font-display gap-2">
+          <Pencil className="w-4 h-4" /> Editar Respostas
+        </Button>
         <Button onClick={nextRound} size="lg" className="font-display gap-2">
           {isLast ? 'Ver Resultado Final' : 'Próxima Rodada'}
           <ArrowRight className="w-4 h-4" />
