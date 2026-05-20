@@ -17,7 +17,7 @@ const SetupPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const editQuiz = (location.state as any)?.editQuiz as SavedQuiz | undefined;
-  const { game, setStatements, startGame, updateTeamName, addTeam, removeTeam } = useGame();
+  const { game, setStatements, startGame, updateTeamName, updateTeamPoints, addTeam, removeTeam } = useGame();
   const [items, setItems] = useState<Statement[]>(
     editQuiz
       ? editQuiz.statements
