@@ -13,7 +13,7 @@ const createDefaultTeams = (count: number): Team[] =>
 interface GameContextType {
   game: GameState;
   setStatements: (s: Statement[]) => void;
-  startGame: () => void;
+  startGame: (statements?: Statement[]) => void;
   placeBet: (teamId: number, amount: number) => void;
   submitAnswer: (teamId: number, answer: boolean) => void;
   revealResult: () => void;
@@ -47,9 +47,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setGame(prev => ({ ...prev, statements }));
   }, []);
 
-  const startGame = useCallback(() => {
+  const startGame = useCallback((statements?: Statement[]) => {
     setGame(prev => ({
       ...prev,
+      statements: statements && statements.length > 0 ? statements : prev.statements,
       currentRound: 0,
       phase: 'betting',
       currentBets: {},
