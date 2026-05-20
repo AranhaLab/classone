@@ -24,7 +24,13 @@ const ResultPhase = () => {
         <p className="text-xs font-display uppercase tracking-wider mb-2 text-muted-foreground">
           Afirmação #{game.currentRound + 1}
         </p>
-        <p className="text-lg font-medium text-foreground mb-3">"{statement.text}"</p>
+        {statement.contentType === 'code' ? (
+          <pre className="text-left text-sm font-mono bg-background/60 border border-border rounded-md p-3 overflow-x-auto whitespace-pre mb-3">
+            <code>{statement.text}</code>
+          </pre>
+        ) : (
+          <p className="text-lg font-medium text-foreground mb-3">"{statement.text}"</p>
+        )}
         <div className={`inline-flex items-center gap-2 px-4 py-2 rounded-full font-display text-sm ${
           statement.isTrue 
             ? 'bg-green-500/20 text-green-400' 
