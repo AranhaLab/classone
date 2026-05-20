@@ -34,8 +34,7 @@ const HomePage = () => {
     quiz.team_names.forEach((name, idx) => {
       updateTeamName(idx + 1, name);
     });
-    setStatements(quiz.statements);
-    startGame();
+    startGame(quiz.statements);
     navigate('/game');
   };
 
