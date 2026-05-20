@@ -57,7 +57,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       phase: 'betting',
       currentBets: {},
       currentAnswers: {},
-      teams: prev.teams.map(t => ({ ...t, points: 100, history: [] })),
+      teams: prev.teams.map(t => ({ ...t, history: [] })),
     }));
   }, []);
 
