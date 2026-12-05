@@ -43,21 +43,17 @@ const StudentAuthForm = ({ initialMode = 'signup', header, onAuthenticated }: Pr
     setError(null);
     try {
       if (signup) {
-        const loggedIn = await signUpStudent(name, ra, password);
-        if (!loggedIn) {
-          setError('Conta criada, mas o servidor está pedindo confirmação de e-mail. Avise o professor.');
-          return;
-        }
+        await signUpStudent(name, ra, password);
       } else {
         await signIn(ra, password);
       }
       onAuthenticated();
     } catch (err: any) {
-      const msg: string = (err?.message || '').toLowerCase();
+      const msg: string = err?.message || '';
       setError(
-        msg.includes('invalid login credentials') ? 'RA ou senha incorretos.'
-          : msg.includes('already registered') ? 'Este RA já tem conta. Entre com sua senha.'
-          : msg.includes('password') ? `A senha precisa ter pelo menos ${MIN_PASSWORD} caracteres.`
+        msg === 'invalid_credentials' ? 'RA ou senha incorretos.'
+          : msg === 'user_already_exists' ? 'Este RA já tem conta. Entre com sua senha.'
+          : msg === 'weak_password' ? `A senha precisa ter pelo menos ${MIN_PASSWORD} caracteres.`
           : 'Não foi possível continuar. Tente novamente.',
       );
     } finally {

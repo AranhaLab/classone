@@ -9,7 +9,7 @@ CREATE TABLE public.tenants (
 
 CREATE TABLE public.tenant_members (
   tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
-  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES app.users(id) ON DELETE CASCADE,
   role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('owner', 'admin', 'member')),
   created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
   PRIMARY KEY (tenant_id, user_id)
@@ -30,17 +30,17 @@ SET search_path = public
 AS $$
   SELECT EXISTS (
     SELECT 1 FROM public.tenant_members
-    WHERE tenant_id = _tenant_id AND user_id = auth.uid()
+    WHERE tenant_id = _tenant_id AND user_id = app.uid()
   );
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.is_tenant_member(UUID) FROM anon;
+REVOKE EXECUTE ON FUNCTION public.is_tenant_member(UUID) FROM app_anon;
 
 CREATE POLICY "Members can read their tenants" ON public.tenants
-  FOR SELECT TO authenticated USING (public.is_tenant_member(id));
+  FOR SELECT TO app_user USING (public.is_tenant_member(id));
 
 CREATE POLICY "Users can read their own memberships" ON public.tenant_members
-  FOR SELECT TO authenticated USING (user_id = auth.uid());
+  FOR SELECT TO app_user USING (user_id = app.uid());
 
 -- Tenant inicial: recebe os quizzes que já existem
 INSERT INTO public.tenants (name, slug) VALUES ('Class One', 'classone');
@@ -63,15 +63,15 @@ DROP POLICY IF EXISTS "Anyone can update quizzes" ON public.quizzes;
 DROP POLICY IF EXISTS "Anyone can delete quizzes" ON public.quizzes;
 
 CREATE POLICY "Members can read tenant quizzes" ON public.quizzes
-  FOR SELECT TO authenticated USING (public.is_tenant_member(tenant_id));
+  FOR SELECT TO app_user USING (public.is_tenant_member(tenant_id));
 
 CREATE POLICY "Members can create tenant quizzes" ON public.quizzes
-  FOR INSERT TO authenticated WITH CHECK (public.is_tenant_member(tenant_id));
+  FOR INSERT TO app_user WITH CHECK (public.is_tenant_member(tenant_id));
 
 CREATE POLICY "Members can update tenant quizzes" ON public.quizzes
-  FOR UPDATE TO authenticated
+  FOR UPDATE TO app_user
   USING (public.is_tenant_member(tenant_id))
   WITH CHECK (public.is_tenant_member(tenant_id));
 
 CREATE POLICY "Members can delete tenant quizzes" ON public.quizzes
-  FOR DELETE TO authenticated USING (public.is_tenant_member(tenant_id));
+  FOR DELETE TO app_user USING (public.is_tenant_member(tenant_id));

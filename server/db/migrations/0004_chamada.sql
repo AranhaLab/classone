@@ -1,5 +1,5 @@
 -- Lista de chamada: RA do aluno na matrícula da turma e registro opcional de presença
--- Depende de 20261205130000_turmas_atividades.sql
+-- Depende de 0003_turmas_atividades.sql
 
 -- ============ RA na matrícula ============
 ALTER TABLE public.class_students
@@ -12,7 +12,7 @@ CREATE UNIQUE INDEX class_students_class_ra_key
 
 -- Professor pode corrigir nome e RA dos alunos da turma
 CREATE POLICY "Teachers update class students" ON public.class_students
-  FOR UPDATE TO authenticated
+  FOR UPDATE TO app_user
   USING (public.is_class_teacher(class_id))
   WITH CHECK (public.is_class_teacher(class_id));
 
@@ -28,7 +28,7 @@ DECLARE
   _name TEXT;
   _clean_ra TEXT := NULLIF(upper(trim(_ra)), '');
 BEGIN
-  IF auth.uid() IS NULL THEN
+  IF app.uid() IS NULL THEN
     RAISE EXCEPTION 'not_authenticated';
   END IF;
 
@@ -45,20 +45,20 @@ BEGIN
 
   IF EXISTS (
     SELECT 1 FROM public.class_students
-    WHERE class_id = _class_id AND upper(ra) = _clean_ra AND user_id <> auth.uid()
+    WHERE class_id = _class_id AND upper(ra) = _clean_ra AND user_id <> app.uid()
   ) THEN
     RAISE EXCEPTION 'ra_in_use';
   END IF;
 
   SELECT COALESCE(
     NULLIF(trim(_display_name), ''),
-    NULLIF(trim(u.raw_user_meta_data->>'full_name'), ''),
+    NULLIF(trim(u.full_name), ''),
     split_part(u.email, '@', 1)
   ) INTO _name
-  FROM auth.users u WHERE u.id = auth.uid();
+  FROM app.users u WHERE u.id = app.uid();
 
   INSERT INTO public.class_students (class_id, user_id, display_name, ra)
-  VALUES (_class_id, auth.uid(), _name, _clean_ra)
+  VALUES (_class_id, app.uid(), _name, _clean_ra)
   ON CONFLICT (class_id, user_id) DO UPDATE
     SET display_name = EXCLUDED.display_name,
         ra = EXCLUDED.ra;
@@ -67,7 +67,7 @@ BEGIN
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.join_class(TEXT, TEXT, TEXT) FROM anon;
+REVOKE EXECUTE ON FUNCTION public.join_class(TEXT, TEXT, TEXT) FROM app_anon;
 
 -- ============ Chamada (presença) ============
 CREATE TABLE public.attendance_sessions (
@@ -76,7 +76,7 @@ CREATE TABLE public.attendance_sessions (
   tenant_id UUID NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
   held_on DATE NOT NULL DEFAULT CURRENT_DATE,
   topic TEXT,
-  created_by UUID REFERENCES auth.users(id) ON DELETE SET NULL DEFAULT auth.uid(),
+  created_by UUID REFERENCES app.users(id) ON DELETE SET NULL DEFAULT app.uid(),
   created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
 );
 
@@ -84,7 +84,7 @@ CREATE INDEX attendance_sessions_class_id_idx ON public.attendance_sessions(clas
 
 CREATE TABLE public.attendance_records (
   session_id UUID NOT NULL REFERENCES public.attendance_sessions(id) ON DELETE CASCADE,
-  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES app.users(id) ON DELETE CASCADE,
   status TEXT NOT NULL DEFAULT 'present' CHECK (status IN ('present', 'absent', 'excused')),
   PRIMARY KEY (session_id, user_id)
 );
@@ -98,27 +98,27 @@ AS $$
   SELECT EXISTS (
     SELECT 1 FROM public.attendance_sessions s
     JOIN public.tenant_members m ON m.tenant_id = s.tenant_id
-    WHERE s.id = _session_id AND m.user_id = auth.uid()
+    WHERE s.id = _session_id AND m.user_id = app.uid()
   );
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.is_attendance_teacher(UUID) FROM anon;
+REVOKE EXECUTE ON FUNCTION public.is_attendance_teacher(UUID) FROM app_anon;
 
 ALTER TABLE public.attendance_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.attendance_records ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Teachers manage attendance sessions" ON public.attendance_sessions
-  FOR ALL TO authenticated
+  FOR ALL TO app_user
   USING (public.is_tenant_member(tenant_id))
   WITH CHECK (public.is_tenant_member(tenant_id) AND public.is_class_teacher(class_id));
 
 CREATE POLICY "Students read class attendance sessions" ON public.attendance_sessions
-  FOR SELECT TO authenticated USING (public.is_class_student(class_id));
+  FOR SELECT TO app_user USING (public.is_class_student(class_id));
 
 CREATE POLICY "Teachers manage attendance records" ON public.attendance_records
-  FOR ALL TO authenticated
+  FOR ALL TO app_user
   USING (public.is_attendance_teacher(session_id))
   WITH CHECK (public.is_attendance_teacher(session_id));
 
 CREATE POLICY "Students read own attendance" ON public.attendance_records
-  FOR SELECT TO authenticated USING (user_id = auth.uid());
+  FOR SELECT TO app_user USING (user_id = app.uid());

@@ -1,9 +1,6 @@
--- Conta de aluno com RA + senha: o RA fica no cadastro (raw_user_meta_data->>'ra'),
+-- Conta de aluno com RA + senha: o RA fica no cadastro (app.users.ra),
 -- então ao entrar numa turma pelo QR Code ele não precisa digitar o RA de novo.
--- Depende de 20261205140000_chamada.sql
---
--- Requisito no Auth: confirmação de e-mail desligada (GOTRUE_MAILER_AUTOCONFIRM=true),
--- porque o login do aluno usa um e-mail técnico gerado a partir do RA.
+-- Depende de 0004_chamada.sql
 
 CREATE OR REPLACE FUNCTION public.join_class(_code TEXT, _display_name TEXT DEFAULT NULL, _ra TEXT DEFAULT NULL)
 RETURNS UUID
@@ -14,7 +11,7 @@ DECLARE
   _name TEXT;
   _clean_ra TEXT;
 BEGIN
-  IF auth.uid() IS NULL THEN
+  IF app.uid() IS NULL THEN
     RAISE EXCEPTION 'not_authenticated';
   END IF;
 
@@ -28,15 +25,15 @@ BEGIN
   SELECT
     COALESCE(
       NULLIF(trim(_display_name), ''),
-      NULLIF(trim(u.raw_user_meta_data->>'full_name'), ''),
+      NULLIF(trim(u.full_name), ''),
       split_part(u.email, '@', 1)
     ),
     COALESCE(
       NULLIF(upper(trim(_ra)), ''),
-      NULLIF(upper(trim(u.raw_user_meta_data->>'ra')), '')
+      NULLIF(upper(trim(u.ra)), '')
     )
   INTO _name, _clean_ra
-  FROM auth.users u WHERE u.id = auth.uid();
+  FROM app.users u WHERE u.id = app.uid();
 
   IF _clean_ra IS NULL THEN
     RAISE EXCEPTION 'ra_required';
@@ -44,13 +41,13 @@ BEGIN
 
   IF EXISTS (
     SELECT 1 FROM public.class_students
-    WHERE class_id = _class_id AND upper(ra) = _clean_ra AND user_id <> auth.uid()
+    WHERE class_id = _class_id AND upper(ra) = _clean_ra AND user_id <> app.uid()
   ) THEN
     RAISE EXCEPTION 'ra_in_use';
   END IF;
 
   INSERT INTO public.class_students (class_id, user_id, display_name, ra)
-  VALUES (_class_id, auth.uid(), _name, _clean_ra)
+  VALUES (_class_id, app.uid(), _name, _clean_ra)
   ON CONFLICT (class_id, user_id) DO UPDATE
     SET display_name = EXCLUDED.display_name,
         ra = EXCLUDED.ra;
@@ -59,4 +56,4 @@ BEGIN
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.join_class(TEXT, TEXT, TEXT) FROM anon;
+REVOKE EXECUTE ON FUNCTION public.join_class(TEXT, TEXT, TEXT) FROM app_anon;

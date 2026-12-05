@@ -61,7 +61,7 @@ const TeacherLayout = ({ title, subtitle, actions, children }: Props) => {
               <Building2 className="w-4 h-4 text-primary shrink-0" />
               <span className="truncate">{tenant?.name}</span>
             </div>
-            <p className="mt-1 text-xs text-muted-foreground truncate">{user?.email}</p>
+            <p className="mt-1 text-xs text-muted-foreground truncate">{user?.email ?? user?.ra}</p>
           </div>
           <div className="flex gap-1">
             {tenants.length > 1 && (

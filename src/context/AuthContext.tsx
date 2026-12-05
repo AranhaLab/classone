@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, ReactNode } from 'react';
-import type { Session, User } from '@supabase/supabase-js';
-import { supabase } from '@/integrations/supabase/client';
-import { isStudentEmail, loginToEmail, normalizeRa, raFromEmail, raToEmail } from '@/lib/studentAuth';
+import { api } from '@/lib/api';
+import { normalizeRa } from '@/lib/studentAuth';
 
 export interface Tenant {
   id: string;
@@ -13,9 +12,29 @@ export interface Tenant {
 /** teacher = membro de alguma instituição; student = só matriculado em turmas. */
 export type AppRole = 'teacher' | 'student' | 'none';
 
+export interface AppUser {
+  id: string;
+  email: string | null;
+  ra: string | null;
+  full_name: string;
+  account_type: 'teacher' | 'student';
+  /** Mesmo conteúdo em formato de metadados (usado pelas telas). */
+  user_metadata: { full_name: string; ra: string | null; account_type: string };
+}
+
+export interface AppSession {
+  user: AppUser;
+}
+
+interface MePayload {
+  user: Omit<AppUser, 'user_metadata'> | null;
+  tenants: Tenant[];
+  enrolledClassIds: string[];
+}
+
 interface AuthContextValue {
-  session: Session | null;
-  user: User | null;
+  session: AppSession | null;
+  user: AppUser | null;
   /** Sessão ainda sendo restaurada ou vínculos ainda carregando. */
   loading: boolean;
   tenants: Tenant[];
@@ -25,9 +44,7 @@ interface AuthContextValue {
   role: AppRole;
   /** Aceita e-mail (professor) ou RA (aluno). */
   signIn: (login: string, password: string) => Promise<void>;
-  /** Retorna true se já entrou logado (sem confirmação de e-mail pendente). */
-  signUp: (fullName: string, email: string, password: string, extra?: Record<string, string>) => Promise<boolean>;
-  /** Cadastro de aluno: nome completo, RA e senha. Retorna true se já entrou logado. */
+  /** Cadastro de aluno: nome completo, RA e senha. Já entra logado. */
   signUpStudent: (fullName: string, ra: string, password: string) => Promise<boolean>;
   /** RA do aluno logado (vem do cadastro). */
   studentRa: string | null;
@@ -41,120 +58,49 @@ const TENANT_STORAGE_KEY = 'classone.tenantId';
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-async function loadTenants(userId: string): Promise<Tenant[]> {
-  const { data, error } = await (supabase as any)
-    .from('tenant_members')
-    .select('role, tenants ( id, name, slug )')
-    .eq('user_id', userId);
-
-  if (error) throw error;
-  return (data || [])
-    .filter((row: any) => row.tenants)
-    .map((row: any) => ({ ...row.tenants, role: row.role }))
-    .sort((a: Tenant, b: Tenant) => a.name.localeCompare(b.name, 'pt-BR'));
-}
-
-async function loadEnrollments(userId: string): Promise<string[]> {
-  const { data, error } = await (supabase as any)
-    .from('class_students')
-    .select('class_id')
-    .eq('user_id', userId);
-  // Tabela pode ainda não existir no banco: trata como "sem turmas".
-  if (error) return [];
-  return (data || []).map((r: any) => r.class_id as string);
-}
+const toUser = (u: MePayload['user']): AppUser | null =>
+  u ? { ...u, user_metadata: { full_name: u.full_name, ra: u.ra, account_type: u.account_type } } : null;
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
-  const [session, setSession] = useState<Session | null>(null);
-  const [sessionLoading, setSessionLoading] = useState(true);
+  const [user, setUser] = useState<AppUser | null>(null);
+  const [loading, setLoading] = useState(true);
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [enrolledClassIds, setEnrolledClassIds] = useState<string[]>([]);
-  const [membershipsLoading, setMembershipsLoading] = useState(false);
   const [tenantsError, setTenantsError] = useState<string | null>(null);
   const [tenantId, setTenantId] = useState<string | null>(() => localStorage.getItem(TENANT_STORAGE_KEY));
 
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setSessionLoading(false);
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, newSession) => {
-      setSession(newSession);
-    });
-    return () => sub.subscription.unsubscribe();
-  }, []);
-
-  const userId = session?.user.id ?? null;
-
-  const loadMemberships = useCallback(async (uid: string, isCancelled: () => boolean = () => false) => {
-    setMembershipsLoading(true);
+  const apply = useCallback((me: MePayload) => {
+    setUser(toUser(me.user));
+    const list = [...(me.tenants || [])].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+    setTenants(list);
+    setEnrolledClassIds(me.enrolledClassIds || []);
     setTenantsError(null);
-    try {
-      const [list, enrollments] = await Promise.all([
-        loadTenants(uid).catch(() => {
-          if (!isCancelled()) setTenantsError('Não foi possível carregar suas instituições.');
-          return [] as Tenant[];
-        }),
-        loadEnrollments(uid),
-      ]);
-      if (isCancelled()) return;
-      setTenants(list);
-      setEnrolledClassIds(enrollments);
-      if (list.length === 1) {
-        setTenantId(list[0].id);
-        localStorage.setItem(TENANT_STORAGE_KEY, list[0].id);
-      }
-    } finally {
-      if (!isCancelled()) setMembershipsLoading(false);
+    if (list.length === 1) {
+      setTenantId(list[0].id);
+      localStorage.setItem(TENANT_STORAGE_KEY, list[0].id);
     }
   }, []);
-
-  useEffect(() => {
-    if (!userId) {
-      setTenants([]);
-      setEnrolledClassIds([]);
-      setTenantsError(null);
-      return;
-    }
-    let cancelled = false;
-    loadMemberships(userId, () => cancelled);
-    return () => {
-      cancelled = true;
-    };
-  }, [userId, loadMemberships]);
 
   const refreshMemberships = useCallback(async () => {
-    if (userId) await loadMemberships(userId);
-  }, [userId, loadMemberships]);
+    try {
+      apply(await api.get<MePayload>('/auth/me'));
+    } catch {
+      setTenantsError('Não foi possível carregar suas instituições.');
+    }
+  }, [apply]);
+
+  useEffect(() => {
+    refreshMemberships().finally(() => setLoading(false));
+  }, [refreshMemberships]);
 
   const signIn = useCallback(async (login: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({ email: loginToEmail(login), password });
-    if (error) throw error;
-  }, []);
-
-  const signUp = useCallback(async (fullName: string, email: string, password: string, extra?: Record<string, string>) => {
-    const { data, error } = await supabase.auth.signUp({
-      email: email.trim(),
-      password,
-      options: {
-        data: { ...extra, full_name: fullName.trim() },
-        emailRedirectTo: window.location.href,
-      },
-    });
-    if (error) throw error;
-    return Boolean(data.session);
-  }, []);
+    apply(await api.post<MePayload>('/auth/login', { login: login.trim(), password }));
+  }, [apply]);
 
   const signUpStudent = useCallback(async (fullName: string, ra: string, password: string) => {
-    const cleanRa = normalizeRa(ra);
-    const { data, error } = await supabase.auth.signUp({
-      email: raToEmail(cleanRa),
-      password,
-      options: { data: { full_name: fullName.trim(), ra: cleanRa, account_type: 'student' } },
-    });
-    if (error) throw error;
-    return Boolean(data.session);
-  }, []);
+    apply(await api.post<MePayload>('/auth/signup-student', { full_name: fullName.trim(), ra: normalizeRa(ra), password }));
+    return true;
+  }, [apply]);
 
   const clearTenant = useCallback(() => {
     setTenantId(null);
@@ -162,7 +108,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut();
+    await api.post('/auth/logout').catch(() => {});
+    setUser(null);
+    setTenants([]);
+    setEnrolledClassIds([]);
     clearTenant();
   }, [clearTenant]);
 
@@ -172,26 +121,23 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const tenant = useMemo(() => tenants.find(t => t.id === tenantId) ?? null, [tenants, tenantId]);
-  const sessionUser = session?.user ?? null;
-  const isStudentAccount =
-    sessionUser?.user_metadata?.account_type === 'student' || isStudentEmail(sessionUser?.email);
-  const studentRa = (sessionUser?.user_metadata?.ra as string | undefined) || raFromEmail(sessionUser?.email);
+  const session = useMemo(() => (user ? { user } : null), [user]);
+  const isStudentAccount = user?.account_type === 'student';
   const role: AppRole =
     tenants.length > 0 ? 'teacher' : enrolledClassIds.length > 0 || isStudentAccount ? 'student' : 'none';
 
   const value: AuthContextValue = {
     session,
-    user: session?.user ?? null,
-    loading: sessionLoading || membershipsLoading,
+    user,
+    loading,
     tenants,
     tenant,
     tenantsError,
     enrolledClassIds,
     role,
     signIn,
-    signUp,
     signUpStudent,
-    studentRa,
+    studentRa: user?.ra ?? null,
     signOut,
     selectTenant,
     clearTenant,
