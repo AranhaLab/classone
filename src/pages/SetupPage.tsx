@@ -11,12 +11,14 @@ import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Statement } from '@/types/game';
-import { Plus, Trash2, Play, Edit2, Save, Loader2, UserPlus, UserMinus, ArrowLeft, Eye, Users, User } from 'lucide-react';
+import { ClipboardPaste, Plus, Trash2, Play, Edit2, Save, Loader2, UserPlus, UserMinus, ArrowLeft, Eye, Users, User } from 'lucide-react';
 import { QuizMode, createQuizSession } from '@/lib/liveQuizService';
 import { saveQuiz, updateQuiz, SavedQuiz } from '@/lib/quizService';
 import { useToast } from '@/hooks/use-toast';
 import { getTeamStyle } from '@/lib/teamStyles';
 import QuizPreviewDialog from '@/components/QuizPreviewDialog';
+import BulkImportDialog from '@/components/BulkImportDialog';
+import type { ParsedStatement } from '@/lib/bulkImport';
 import AppHeader from '@/components/AppHeader';
 import { useAuth } from '@/context/AuthContext';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
@@ -41,6 +43,7 @@ const SetupPage = () => {
   const [saving, setSaving] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [pointsDialogOpen, setPointsDialogOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const { toast } = useToast();
   const { tenant } = useAuth();
   const { classes } = useClasses();
@@ -59,6 +62,15 @@ const SetupPage = () => {
 
   const addItem = () => {
     setItems(prev => [...prev, { id: prev.length + 1, text: '', isTrue: true, justification: '', contentType: 'text' }]);
+  };
+
+  const importItems = (parsed: ParsedStatement[], replace: boolean) => {
+    setItems(prev => {
+      // Linhas vazias (ainda não preenchidas) não ficam na frente das importadas.
+      const base = replace ? [] : prev.filter(s => s.text.trim());
+      return [...base, ...parsed.map(p => ({ id: 0, text: p.text, isTrue: p.isTrue, justification: p.justification, contentType: 'text' as const }))]
+        .map((s, i) => ({ ...s, id: i + 1 }));
+    });
   };
 
   const removeItem = (id: number) => {
@@ -299,10 +311,28 @@ const SetupPage = () => {
             <h2 className="font-display text-sm text-primary">
               Afirmações ({validCount})
             </h2>
-            <Button size="sm" variant="outline" onClick={addItem} className="gap-1">
-              <Plus className="w-3 h-3" /> Adicionar
-            </Button>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" onClick={() => setImportOpen(true)} className="gap-1">
+                <ClipboardPaste className="w-3 h-3" /> Colar texto
+              </Button>
+              <Button size="sm" variant="outline" onClick={addItem} className="gap-1">
+                <Plus className="w-3 h-3" /> Adicionar
+              </Button>
+            </div>
           </div>
+
+          {items.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              Crie uma por uma em <strong>Adicionar</strong> ou cole uma lista pronta (afirmação, resposta e justificativa) em <strong>Colar texto</strong>.
+            </p>
+          )}
+          <BulkImportDialog
+            kind="statements"
+            open={importOpen}
+            onOpenChange={setImportOpen}
+            hasItems={items.some(s => s.text.trim())}
+            onImport={importItems}
+          />
 
           <div className="space-y-3">
             {items.map((item, idx) => (

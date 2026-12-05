@@ -65,8 +65,7 @@ const JoinClassPage = () => {
   }, [codeParam]);
 
   useEffect(() => {
-    const meta = user?.user_metadata || {};
-    if (!name && meta.full_name) setName(String(meta.full_name));
+    if (!name && user?.full_name) setName(user.full_name);
   }, [user?.id]);
 
   const effectiveRa = studentRa || ra;

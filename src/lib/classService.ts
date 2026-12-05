@@ -1,7 +1,4 @@
-import { supabase } from '@/integrations/supabase/client';
-
-// As tabelas novas ainda não estão nos tipos gerados do Supabase.
-const db = supabase as any;
+import { api, qs } from '@/lib/api';
 
 export interface ClassRoom {
   id: string;
@@ -95,74 +92,45 @@ const normalizeSubmission = (s: any): Submission => ({
 
 // ---------- Turmas ----------
 export async function fetchClasses(tenantId: string): Promise<ClassRoom[]> {
-  const { data, error } = await db
-    .from('classes')
-    .select('*')
-    .eq('tenant_id', tenantId)
-    .order('archived')
-    .order('name');
-  if (error) throw error;
-  return data || [];
+  return api.get(`/classes${qs({ tenant_id: tenantId })}`);
 }
 
 export async function fetchClass(id: string): Promise<ClassRoom> {
-  const { data, error } = await db.from('classes').select('*').eq('id', id).single();
-  if (error) throw error;
-  return data;
+  return api.get(`/classes/${id}`);
 }
 
 export async function createClass(input: { tenant_id: string; name: string; subject?: string; school_year: number }): Promise<ClassRoom> {
-  const { data, error } = await db.from('classes').insert(input).select().single();
-  if (error) throw error;
-  return data;
+  return api.post('/classes', input);
 }
 
 export async function updateClass(id: string, patch: Partial<Pick<ClassRoom, 'name' | 'subject' | 'school_year' | 'archived'>>) {
-  const { error } = await db.from('classes').update(patch).eq('id', id);
-  if (error) throw error;
+  await api.patch(`/classes/${id}`, patch);
 }
 
 export async function fetchClassStudents(classId: string): Promise<ClassStudent[]> {
-  const { data, error } = await db
-    .from('class_students')
-    .select('*')
-    .eq('class_id', classId)
-    .order('display_name');
-  if (error) throw error;
-  return data || [];
+  return api.get(`/classes/${classId}/students`);
 }
 
 export async function removeClassStudent(classId: string, userId: string) {
-  const { error } = await db.from('class_students').delete().eq('class_id', classId).eq('user_id', userId);
-  if (error) throw error;
+  await api.del(`/classes/${classId}/students/${userId}`);
 }
 
 export async function fetchLeaderboard(classId: string): Promise<LeaderboardRow[]> {
-  const { data, error } = await db.rpc('class_leaderboard', { _class_id: classId });
-  if (error) throw error;
+  const data = await api.rpc<any[]>('class_leaderboard', { _class_id: classId });
   return (data || []).map((r: any) => ({ ...r, xp: num(r.xp), average: num(r.average) }));
 }
 
 // ---------- Atividades ----------
 export async function fetchActivities(filter: { tenantId?: string; classId?: string }): Promise<Activity[]> {
-  let q = db.from('activities').select('*').order('applied_on', { ascending: false });
-  if (filter.classId) q = q.eq('class_id', filter.classId);
-  if (filter.tenantId) q = q.eq('tenant_id', filter.tenantId);
-  const { data, error } = await q;
-  if (error) throw error;
+  const data = await api.get<any[]>(`/activities${qs({ tenant_id: filter.tenantId, class_id: filter.classId })}`);
   return (data || []).map(normalizeActivity);
 }
 
 export async function fetchActivity(id: string): Promise<{ activity: Activity; questions: ActivityQuestion[] }> {
-  const [{ data: activity, error: e1 }, { data: questions, error: e2 }] = await Promise.all([
-    db.from('activities').select('*').eq('id', id).single(),
-    db.from('activity_questions').select('*').eq('activity_id', id).order('position'),
-  ]);
-  if (e1) throw e1;
-  if (e2) throw e2;
+  const data = await api.get(`/activities/${id}`);
   return {
-    activity: normalizeActivity(activity),
-    questions: (questions || []).map((q: any) => ({ ...q, points: num(q.points) })),
+    activity: normalizeActivity(data.activity),
+    questions: (data.questions || []).map((q: any) => ({ ...q, points: num(q.points) })),
   };
 }
 
@@ -178,56 +146,35 @@ export interface ActivityInput {
 
 /** Cria ou atualiza a atividade e substitui as perguntas (null = não mexe nas perguntas). */
 export async function saveActivity(id: string | null, input: ActivityInput, questions: ActivityQuestion[] | null): Promise<string> {
-  let activityId = id;
-  if (activityId) {
-    const { error } = await db.from('activities').update(input).eq('id', activityId);
-    if (error) throw error;
-  } else {
-    const { data, error } = await db.from('activities').insert(input).select('id').single();
-    if (error) throw error;
-    activityId = data.id as string;
-  }
-
-  if (questions === null) return activityId!;
-
-  const { error: delError } = await db.from('activity_questions').delete().eq('activity_id', activityId);
-  if (delError) throw delError;
-
-  if (questions.length > 0) {
-    const rows = questions.map((q, i) => ({
-      activity_id: activityId,
-      position: i,
-      prompt: q.prompt.trim(),
-      options: q.options.map(o => o.trim()),
+  const data = await api.post<{ id: string }>('/activities/save', {
+    id,
+    input,
+    questions: questions === null ? null : questions.map(q => ({
+      prompt: q.prompt,
+      options: q.options,
       correct_index: q.correct_index,
       points: q.points,
-    }));
-    const { error } = await db.from('activity_questions').insert(rows);
-    if (error) throw error;
-  }
-  return activityId!;
+    })),
+  });
+  return data.id;
 }
 
 export async function setActivityStatus(id: string, status: ActivityStatus) {
-  const { error } = await db.from('activities').update({ status }).eq('id', id);
-  if (error) throw error;
+  await api.patch(`/activities/${id}`, { status });
 }
 
 export async function deleteActivity(id: string) {
-  const { error } = await db.from('activities').delete().eq('id', id);
-  if (error) throw error;
+  await api.del(`/activities/${id}`);
 }
 
 export async function fetchSubmissions(activityIds: string[]): Promise<Submission[]> {
   if (activityIds.length === 0) return [];
-  const { data, error } = await db.from('activity_submissions').select('*').in('activity_id', activityIds);
-  if (error) throw error;
+  const data = await api.get<any[]>(`/submissions${qs({ activity_ids: activityIds })}`);
   return (data || []).map(normalizeSubmission);
 }
 
 export async function deleteSubmission(id: string) {
-  const { error } = await db.from('activity_submissions').delete().eq('id', id);
-  if (error) throw error;
+  await api.del(`/submissions/${id}`);
 }
 
 // ---------- Aluno ----------
@@ -239,45 +186,32 @@ export interface ClassPreview {
 }
 
 export async function getClassByCode(code: string): Promise<ClassPreview | null> {
-  const { data, error } = await db.rpc('get_class_by_code', { _code: code });
-  if (error) throw error;
+  const data = await api.rpc<ClassPreview[]>('get_class_by_code', { _code: code });
   return (data && data[0]) || null;
 }
 
 export async function joinClass(code: string, displayName: string | undefined, ra: string): Promise<string> {
-  const { data, error } = await db.rpc('join_class', { _code: code, _display_name: displayName ?? null, _ra: ra.trim() });
-  if (error) throw error;
-  return data as string;
+  return api.rpc<string>('join_class', { _code: code, _display_name: displayName ?? null, _ra: ra.trim() });
 }
 
-export async function fetchMyEnrollments(userId: string): Promise<ClassStudent[]> {
-  const { data, error } = await db.from('class_students').select('*').eq('user_id', userId);
-  if (error) throw error;
-  return data || [];
+/** Matrículas do aluno logado (o servidor usa a sessão; userId mantido por compatibilidade). */
+export async function fetchMyEnrollments(_userId?: string): Promise<ClassStudent[]> {
+  return api.get('/me/enrollments');
 }
 
 export async function fetchClassesByIds(ids: string[]): Promise<ClassRoom[]> {
   if (ids.length === 0) return [];
-  const { data, error } = await db.from('classes').select('*').in('id', ids).order('name');
-  if (error) throw error;
-  return data || [];
+  return api.get(`/classes${qs({ ids })}`);
 }
 
 export async function fetchActivitiesForClasses(classIds: string[]): Promise<Activity[]> {
   if (classIds.length === 0) return [];
-  const { data, error } = await db
-    .from('activities')
-    .select('*')
-    .in('class_id', classIds)
-    .neq('status', 'draft')
-    .order('applied_on', { ascending: false });
-  if (error) throw error;
+  const data = await api.get<any[]>(`/activities${qs({ class_ids: classIds })}`);
   return (data || []).map(normalizeActivity);
 }
 
-export async function fetchMySubmissions(userId: string): Promise<Submission[]> {
-  const { data, error } = await db.from('activity_submissions').select('*').eq('user_id', userId);
-  if (error) throw error;
+export async function fetchMySubmissions(_userId?: string): Promise<Submission[]> {
+  const data = await api.get<any[]>('/me/submissions');
   return (data || []).map(normalizeSubmission);
 }
 
@@ -288,8 +222,7 @@ export interface StudentActivityPayload {
 }
 
 export async function getStudentActivity(id: string): Promise<StudentActivityPayload> {
-  const { data, error } = await db.rpc('get_student_activity', { _activity_id: id });
-  if (error) throw error;
+  const data = await api.rpc('get_student_activity', { _activity_id: id });
   return {
     activity: normalizeActivity(data.activity),
     submission: data.submission ? normalizeSubmission(data.submission) : null,
@@ -298,9 +231,7 @@ export async function getStudentActivity(id: string): Promise<StudentActivityPay
 }
 
 export async function submitActivity(id: string, answers: Record<string, number>): Promise<Submission> {
-  const { data, error } = await db.rpc('submit_activity', { _activity_id: id, _answers: answers });
-  if (error) throw error;
-  return normalizeSubmission(data);
+  return normalizeSubmission(await api.rpc('submit_activity', { _activity_id: id, _answers: answers }));
 }
 
 // ---------- Erros legíveis ----------
@@ -312,7 +243,7 @@ export function friendlyError(err: any, fallback = 'Algo deu errado. Tente novam
   if (msg.includes('already_submitted')) return 'Você já entregou esta atividade.';
   if (msg.includes('activity_closed')) return 'Esta atividade já foi encerrada.';
   if (msg.includes('activity_not_available')) return 'Atividade indisponível.';
-  if (msg.includes('does not exist') || err?.code === '42P01' || err?.code === 'PGRST202' || err?.code === 'PGRST205')
-    return 'O banco ainda não foi atualizado com as tabelas novas.';
+  if (err?.status === 401) return 'Sua sessão expirou. Entre novamente.';
+  if (err?.status === 403) return 'Você não tem permissão para isso.';
   return fallback;
 }

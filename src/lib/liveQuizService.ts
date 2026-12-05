@@ -1,9 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { supabase } from '@/integrations/supabase/client';
+import { api, qs } from '@/lib/api';
 import type { Statement } from '@/types/game';
-
-// Tabelas novas ainda fora dos tipos gerados do Supabase.
-const db = supabase as any;
 
 export type QuizMode = 'team' | 'individual';
 export type QuizStatus = 'lobby' | 'running' | 'finished';
@@ -113,79 +110,59 @@ export async function createQuizSession(input: {
   max_score?: number;
   round_seconds?: number;
 }): Promise<QuizSession> {
-  const { data, error } = await db
-    .from('quiz_sessions')
-    .insert({
-      tenant_id: input.tenant_id,
-      class_id: input.class_id,
-      quiz_id: input.quiz_id ?? null,
-      title: input.title,
-      mode: input.mode,
-      statements: input.statements,
-      teams: (input.teams || []).map((name, idx) => ({ idx, name })),
-      impostor_enabled: input.impostor_enabled ?? false,
-      max_score: input.max_score ?? 10,
-      round_seconds: input.round_seconds ?? 60,
-    })
-    .select()
-    .single();
-  if (error) throw error;
+  const data = await api.post('/quiz-sessions', {
+    tenant_id: input.tenant_id,
+    class_id: input.class_id,
+    quiz_id: input.quiz_id ?? null,
+    title: input.title,
+    mode: input.mode,
+    statements: input.statements,
+    teams: (input.teams || []).map((name, idx) => ({ idx, name })),
+    impostor_enabled: input.impostor_enabled ?? false,
+    max_score: input.max_score ?? 10,
+    round_seconds: input.round_seconds ?? 60,
+  });
   return normalizeSession(data);
 }
 
 export async function fetchQuizSession(id: string): Promise<QuizSession> {
-  const { data, error } = await db.from('quiz_sessions').select('*').eq('id', id).single();
-  if (error) throw error;
-  return normalizeSession(data);
+  return normalizeSession(await api.get(`/quiz-sessions/${id}`));
 }
 
 export async function updateQuizSession(id: string, patch: Partial<Pick<QuizSession, 'impostor_enabled' | 'max_score' | 'round_seconds' | 'teams'>>) {
-  const { error } = await db.from('quiz_sessions').update(patch).eq('id', id);
-  if (error) throw error;
+  await api.patch(`/quiz-sessions/${id}`, patch);
 }
 
 export async function fetchQuizPlayers(sessionId: string): Promise<QuizPlayer[]> {
-  const { data, error } = await db.from('quiz_players').select('*').eq('session_id', sessionId).order('joined_at');
-  if (error) throw error;
-  return data || [];
+  return api.get(`/quiz-sessions/${sessionId}/players`);
 }
 
 export async function fetchQuizAnswers(sessionId: string, round?: number): Promise<QuizAnswer[]> {
-  let q = db.from('quiz_answers').select('*').eq('session_id', sessionId);
-  if (round !== undefined) q = q.eq('round', round);
-  const { data, error } = await q;
-  if (error) throw error;
-  return data || [];
+  return api.get(`/quiz-sessions/${sessionId}/answers${qs({ round })}`);
 }
 
 /** Professor adiciona um aluno da turma (pelo nome ou RA) numa equipe. */
 export async function addQuizPlayer(row: Omit<QuizPlayer, 'joined_at' | 'is_impostor'> & { is_impostor?: boolean }) {
-  const { error } = await db.from('quiz_players').upsert(row, { onConflict: 'session_id,user_id' });
-  if (error) throw error;
+  await api.put(`/quiz-sessions/${row.session_id}/players/${row.user_id}`, row);
 }
 
 export async function updateQuizPlayer(sessionId: string, userId: string, patch: Partial<Pick<QuizPlayer, 'team_idx' | 'is_impostor'>>) {
-  const { error } = await db.from('quiz_players').update(patch).eq('session_id', sessionId).eq('user_id', userId);
-  if (error) throw error;
+  await api.patch(`/quiz-sessions/${sessionId}/players/${userId}`, patch);
 }
 
 export async function removeQuizPlayer(sessionId: string, userId: string) {
-  const { error } = await db.from('quiz_players').delete().eq('session_id', sessionId).eq('user_id', userId);
-  if (error) throw error;
+  await api.del(`/quiz-sessions/${sessionId}/players/${userId}`);
 }
 
 export async function quizControl(sessionId: string, action: 'start' | 'reveal' | 'next' | 'finish'): Promise<QuizSession> {
-  const { data, error } = await db.rpc('quiz_control', { _session_id: sessionId, _action: action });
-  if (error) throw error;
-  return normalizeSession(data);
+  return normalizeSession(await api.rpc('quiz_control', { _session_id: sessionId, _action: action }));
 }
 
 export async function finishTeamQuiz(
   sessionId: string,
   results: { team_idx: number; points: number; correct: number; rounds: number }[],
 ): Promise<TeamGradeRow[]> {
-  const { data, error } = await db.rpc('finish_team_quiz', { _session_id: sessionId, _results: results });
-  if (error) throw error;
+  const data = await api.rpc<any[]>('finish_team_quiz', { _session_id: sessionId, _results: results });
   return (data || []).map((r: any) => ({
     ...r,
     score: r.score === null ? null : Number(r.score),
@@ -195,26 +172,19 @@ export async function finishTeamQuiz(
 
 // ---------- Aluno ----------
 export async function getQuizByCode(code: string): Promise<QuizPreview | null> {
-  const { data, error } = await db.rpc('get_quiz_by_code', { _code: code });
-  if (error) throw error;
-  return data || null;
+  return (await api.rpc<QuizPreview | null>('get_quiz_by_code', { _code: code })) || null;
 }
 
 export async function joinQuizSession(code: string, teamIdx: number | null): Promise<string> {
-  const { data, error } = await db.rpc('join_quiz_session', { _code: code, _team_idx: teamIdx });
-  if (error) throw error;
-  return data as string;
+  return api.rpc<string>('join_quiz_session', { _code: code, _team_idx: teamIdx });
 }
 
 export async function getQuizState(sessionId: string): Promise<StudentQuizState> {
-  const { data, error } = await db.rpc('quiz_state', { _session_id: sessionId });
-  if (error) throw error;
-  return data;
+  return api.rpc('quiz_state', { _session_id: sessionId });
 }
 
 export async function sendQuizAnswer(sessionId: string, answer: boolean) {
-  const { error } = await db.rpc('quiz_answer', { _session_id: sessionId, _answer: answer });
-  if (error) throw error;
+  await api.rpc('quiz_answer', { _session_id: sessionId, _answer: answer });
 }
 
 export function quizErrorMessage(err: any, fallback = 'Algo deu errado. Tente novamente.'): string {

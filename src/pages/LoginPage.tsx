@@ -40,7 +40,7 @@ const LoginPage = () => {
       await signIn(email, password);
     } catch (err: any) {
       setError(
-        err?.message === 'Invalid login credentials'
+        err?.message === 'invalid_credentials'
           ? 'Login ou senha incorretos.'
           : 'Não foi possível entrar agora. Tente novamente.'
       );
@@ -71,7 +71,7 @@ const LoginPage = () => {
               ? tenantsError
               : empty
                 ? 'Seu usuário ainda não está vinculado a nenhuma instituição. Fale com o gestor ou coordenador da sua instituição.'
-                : `Conectado como ${user?.email}.`}
+                : `Conectado como ${user?.email ?? user?.ra}.`}
           </p>
 
           {!empty && (

@@ -1,5 +1,5 @@
 -- Turmas, alunos, atividades (perguntas e respostas) e notas
--- Depende de 20261205120000_multitenant.sql (tenants, tenant_members, is_tenant_member)
+-- Depende de 0002_multitenant.sql (tenants, tenant_members, is_tenant_member)
 
 -- ============ Turmas ============
 CREATE OR REPLACE FUNCTION public.generate_join_code()
@@ -19,7 +19,7 @@ CREATE TABLE public.classes (
   school_year INT NOT NULL DEFAULT EXTRACT(YEAR FROM now())::int,
   join_code TEXT NOT NULL UNIQUE DEFAULT public.generate_join_code(),
   archived BOOLEAN NOT NULL DEFAULT false,
-  created_by UUID REFERENCES auth.users(id) ON DELETE SET NULL DEFAULT auth.uid(),
+  created_by UUID REFERENCES app.users(id) ON DELETE SET NULL DEFAULT app.uid(),
   created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
 );
 
@@ -27,7 +27,7 @@ CREATE INDEX classes_tenant_id_idx ON public.classes(tenant_id);
 
 CREATE TABLE public.class_students (
   class_id UUID NOT NULL REFERENCES public.classes(id) ON DELETE CASCADE,
-  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES app.users(id) ON DELETE CASCADE,
   display_name TEXT NOT NULL,
   joined_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
   PRIMARY KEY (class_id, user_id)
@@ -65,7 +65,7 @@ CREATE INDEX activity_questions_activity_id_idx ON public.activity_questions(act
 CREATE TABLE public.activity_submissions (
   id UUID NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
   activity_id UUID NOT NULL REFERENCES public.activities(id) ON DELETE CASCADE,
-  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES app.users(id) ON DELETE CASCADE,
   answers JSONB NOT NULL DEFAULT '{}'::jsonb,
   correct_count INT NOT NULL DEFAULT 0,
   question_count INT NOT NULL DEFAULT 0,
@@ -89,7 +89,7 @@ RETURNS BOOLEAN
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
 AS $$
   SELECT EXISTS (
-    SELECT 1 FROM public.class_students WHERE class_id = _class_id AND user_id = auth.uid()
+    SELECT 1 FROM public.class_students WHERE class_id = _class_id AND user_id = app.uid()
   );
 $$;
 
@@ -100,7 +100,7 @@ AS $$
   SELECT EXISTS (
     SELECT 1 FROM public.classes c
     JOIN public.tenant_members m ON m.tenant_id = c.tenant_id
-    WHERE c.id = _class_id AND m.user_id = auth.uid()
+    WHERE c.id = _class_id AND m.user_id = app.uid()
   );
 $$;
 
@@ -111,13 +111,13 @@ AS $$
   SELECT EXISTS (
     SELECT 1 FROM public.activities a
     JOIN public.tenant_members m ON m.tenant_id = a.tenant_id
-    WHERE a.id = _activity_id AND m.user_id = auth.uid()
+    WHERE a.id = _activity_id AND m.user_id = app.uid()
   );
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.is_class_student(UUID) FROM anon;
-REVOKE EXECUTE ON FUNCTION public.is_class_teacher(UUID) FROM anon;
-REVOKE EXECUTE ON FUNCTION public.is_activity_teacher(UUID) FROM anon;
+REVOKE EXECUTE ON FUNCTION public.is_class_student(UUID) FROM app_anon;
+REVOKE EXECUTE ON FUNCTION public.is_class_teacher(UUID) FROM app_anon;
+REVOKE EXECUTE ON FUNCTION public.is_activity_teacher(UUID) FROM app_anon;
 
 -- ============ RLS ============
 ALTER TABLE public.classes ENABLE ROW LEVEL SECURITY;
@@ -128,48 +128,48 @@ ALTER TABLE public.activity_submissions ENABLE ROW LEVEL SECURITY;
 
 -- Turmas: professores do tenant gerenciam; alunos só leem as suas
 CREATE POLICY "Teachers manage classes" ON public.classes
-  FOR ALL TO authenticated
+  FOR ALL TO app_user
   USING (public.is_tenant_member(tenant_id))
   WITH CHECK (public.is_tenant_member(tenant_id));
 
 CREATE POLICY "Students read their classes" ON public.classes
-  FOR SELECT TO authenticated USING (public.is_class_student(id));
+  FOR SELECT TO app_user USING (public.is_class_student(id));
 
 -- Alunos da turma: professor vê/remove; aluno vê a própria matrícula (entrada só via join_class)
 CREATE POLICY "Teachers read class students" ON public.class_students
-  FOR SELECT TO authenticated USING (public.is_class_teacher(class_id));
+  FOR SELECT TO app_user USING (public.is_class_teacher(class_id));
 
 CREATE POLICY "Teachers remove class students" ON public.class_students
-  FOR DELETE TO authenticated USING (public.is_class_teacher(class_id));
+  FOR DELETE TO app_user USING (public.is_class_teacher(class_id));
 
 CREATE POLICY "Students read own enrollment" ON public.class_students
-  FOR SELECT TO authenticated USING (user_id = auth.uid());
+  FOR SELECT TO app_user USING (user_id = app.uid());
 
 -- Atividades: professor gerencia; aluno lê as publicadas das suas turmas
 CREATE POLICY "Teachers manage activities" ON public.activities
-  FOR ALL TO authenticated
+  FOR ALL TO app_user
   USING (public.is_tenant_member(tenant_id))
   WITH CHECK (public.is_tenant_member(tenant_id) AND public.is_class_teacher(class_id));
 
 CREATE POLICY "Students read published activities" ON public.activities
-  FOR SELECT TO authenticated
+  FOR SELECT TO app_user
   USING (status <> 'draft' AND public.is_class_student(class_id));
 
 -- Perguntas: só professor acessa direto (aluno recebe sem gabarito via get_student_activity)
 CREATE POLICY "Teachers manage questions" ON public.activity_questions
-  FOR ALL TO authenticated
+  FOR ALL TO app_user
   USING (public.is_activity_teacher(activity_id))
   WITH CHECK (public.is_activity_teacher(activity_id));
 
 -- Entregas: professor lê/remove; aluno lê as próprias (envio só via submit_activity)
 CREATE POLICY "Teachers read submissions" ON public.activity_submissions
-  FOR SELECT TO authenticated USING (public.is_activity_teacher(activity_id));
+  FOR SELECT TO app_user USING (public.is_activity_teacher(activity_id));
 
 CREATE POLICY "Teachers delete submissions" ON public.activity_submissions
-  FOR DELETE TO authenticated USING (public.is_activity_teacher(activity_id));
+  FOR DELETE TO app_user USING (public.is_activity_teacher(activity_id));
 
 CREATE POLICY "Students read own submissions" ON public.activity_submissions
-  FOR SELECT TO authenticated USING (user_id = auth.uid());
+  FOR SELECT TO app_user USING (user_id = app.uid());
 
 -- ============ RPCs ============
 
@@ -184,7 +184,7 @@ AS $$
   WHERE c.join_code = upper(trim(_code)) AND NOT c.archived;
 $$;
 
-GRANT EXECUTE ON FUNCTION public.get_class_by_code(TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_class_by_code(TEXT) TO app_anon, app_user;
 
 -- Aluno logado entra na turma pelo código
 CREATE OR REPLACE FUNCTION public.join_class(_code TEXT, _display_name TEXT DEFAULT NULL)
@@ -195,7 +195,7 @@ DECLARE
   _class_id UUID;
   _name TEXT;
 BEGIN
-  IF auth.uid() IS NULL THEN
+  IF app.uid() IS NULL THEN
     RAISE EXCEPTION 'not_authenticated';
   END IF;
 
@@ -208,20 +208,20 @@ BEGIN
 
   SELECT COALESCE(
     NULLIF(trim(_display_name), ''),
-    NULLIF(trim(u.raw_user_meta_data->>'full_name'), ''),
+    NULLIF(trim(u.full_name), ''),
     split_part(u.email, '@', 1)
   ) INTO _name
-  FROM auth.users u WHERE u.id = auth.uid();
+  FROM app.users u WHERE u.id = app.uid();
 
   INSERT INTO public.class_students (class_id, user_id, display_name)
-  VALUES (_class_id, auth.uid(), _name)
+  VALUES (_class_id, app.uid(), _name)
   ON CONFLICT (class_id, user_id) DO NOTHING;
 
   RETURN _class_id;
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.join_class(TEXT, TEXT) FROM anon;
+REVOKE EXECUTE ON FUNCTION public.join_class(TEXT, TEXT) FROM app_anon;
 
 -- Atividade para o aluno: perguntas sem gabarito; gabarito só depois de entregar
 CREATE OR REPLACE FUNCTION public.get_student_activity(_activity_id UUID)
@@ -239,7 +239,7 @@ BEGIN
   END IF;
 
   SELECT * INTO _submission FROM public.activity_submissions
-  WHERE activity_id = _activity_id AND user_id = auth.uid();
+  WHERE activity_id = _activity_id AND user_id = app.uid();
 
   RETURN jsonb_build_object(
     'activity', to_jsonb(_activity),
@@ -261,7 +261,7 @@ BEGIN
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.get_student_activity(UUID) FROM anon;
+REVOKE EXECUTE ON FUNCTION public.get_student_activity(UUID) FROM app_anon;
 
 -- Entrega e correção automática (uma entrega por aluno)
 CREATE OR REPLACE FUNCTION public.submit_activity(_activity_id UUID, _answers JSONB)
@@ -287,7 +287,7 @@ BEGIN
     RAISE EXCEPTION 'activity_closed';
   END IF;
 
-  IF EXISTS (SELECT 1 FROM public.activity_submissions WHERE activity_id = _activity_id AND user_id = auth.uid()) THEN
+  IF EXISTS (SELECT 1 FROM public.activity_submissions WHERE activity_id = _activity_id AND user_id = app.uid()) THEN
     RAISE EXCEPTION 'already_submitted';
   END IF;
 
@@ -303,7 +303,7 @@ BEGIN
   INSERT INTO public.activity_submissions (activity_id, user_id, answers, correct_count, question_count, score, max_score)
   VALUES (
     _activity_id,
-    auth.uid(),
+    app.uid(),
     COALESCE(_answers, '{}'::jsonb),
     _correct,
     _count,
@@ -316,7 +316,7 @@ BEGIN
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.submit_activity(UUID, JSONB) FROM anon;
+REVOKE EXECUTE ON FUNCTION public.submit_activity(UUID, JSONB) FROM app_anon;
 
 -- Ranking da turma (XP = soma das notas normalizadas x 10)
 CREATE OR REPLACE FUNCTION public.class_leaderboard(_class_id UUID)
@@ -344,4 +344,4 @@ BEGIN
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.class_leaderboard(UUID) FROM anon;
+REVOKE EXECUTE ON FUNCTION public.class_leaderboard(UUID) FROM app_anon;

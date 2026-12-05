@@ -1,8 +1,5 @@
-import { supabase } from '@/integrations/supabase/client';
+import { api, qs } from '@/lib/api';
 import type { ClassStudent } from '@/lib/classService';
-
-// Tabelas novas ainda fora dos tipos gerados do Supabase.
-const db = supabase as any;
 
 export type AttendanceStatus = 'present' | 'absent' | 'excused';
 
@@ -28,18 +25,7 @@ export interface AttendanceRecord {
 }
 
 export async function fetchAttendance(classId: string): Promise<{ sessions: AttendanceSession[]; records: AttendanceRecord[] }> {
-  const { data: sessions, error } = await db
-    .from('attendance_sessions')
-    .select('*')
-    .eq('class_id', classId)
-    .order('held_on', { ascending: false })
-    .order('created_at', { ascending: false });
-  if (error) throw error;
-  const ids = (sessions || []).map((s: AttendanceSession) => s.id);
-  if (ids.length === 0) return { sessions: [], records: [] };
-  const { data: records, error: e2 } = await db.from('attendance_records').select('*').in('session_id', ids);
-  if (e2) throw e2;
-  return { sessions: sessions || [], records: records || [] };
+  return api.get(`/attendance${qs({ class_id: classId })}`);
 }
 
 /** Cria ou atualiza uma chamada e grava o status de cada aluno. */
@@ -48,31 +34,16 @@ export async function saveAttendance(
   input: { class_id: string; tenant_id: string; held_on: string; topic: string | null },
   statuses: Record<string, AttendanceStatus>,
 ): Promise<string> {
-  let id = sessionId;
-  if (id) {
-    const { error } = await db.from('attendance_sessions').update({ held_on: input.held_on, topic: input.topic }).eq('id', id);
-    if (error) throw error;
-  } else {
-    const { data, error } = await db.from('attendance_sessions').insert(input).select('id').single();
-    if (error) throw error;
-    id = data.id as string;
-  }
-  const rows = Object.entries(statuses).map(([user_id, status]) => ({ session_id: id, user_id, status }));
-  if (rows.length > 0) {
-    const { error } = await db.from('attendance_records').upsert(rows, { onConflict: 'session_id,user_id' });
-    if (error) throw error;
-  }
-  return id!;
+  const data = await api.post<{ id: string }>('/attendance/save', { id: sessionId, input, statuses });
+  return data.id;
 }
 
 export async function deleteAttendance(sessionId: string) {
-  const { error } = await db.from('attendance_sessions').delete().eq('id', sessionId);
-  if (error) throw error;
+  await api.del(`/attendance/${sessionId}`);
 }
 
 export async function updateClassStudent(classId: string, userId: string, patch: Pick<ClassStudent, 'display_name' | 'ra'>) {
-  const { error } = await db.from('class_students').update(patch).eq('class_id', classId).eq('user_id', userId);
-  if (error) throw error;
+  await api.patch(`/classes/${classId}/students/${userId}`, patch);
 }
 
 /** Frequência (%) de um aluno: justificadas não contam como falta. */
@@ -91,14 +62,8 @@ export function frequencyTone(pct: number | null) {
   return 'text-danger';
 }
 
-/** Para o aluno: chamadas das suas turmas + os próprios registros (RLS limita aos dele). */
-export async function fetchMyAttendance(classIds: string[], userId: string): Promise<{ sessions: AttendanceSession[]; records: AttendanceRecord[] }> {
+/** Para o aluno: chamadas das suas turmas + os próprios registros (o servidor limita aos dele). */
+export async function fetchMyAttendance(classIds: string[], _userId?: string): Promise<{ sessions: AttendanceSession[]; records: AttendanceRecord[] }> {
   if (classIds.length === 0) return { sessions: [], records: [] };
-  const [{ data: sessions, error: e1 }, { data: records, error: e2 }] = await Promise.all([
-    db.from('attendance_sessions').select('*').in('class_id', classIds),
-    db.from('attendance_records').select('*').eq('user_id', userId),
-  ]);
-  if (e1) throw e1;
-  if (e2) throw e2;
-  return { sessions: sessions || [], records: records || [] };
+  return api.get(`/me/attendance${qs({ class_ids: classIds })}`);
 }

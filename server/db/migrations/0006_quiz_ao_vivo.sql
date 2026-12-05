@@ -1,7 +1,7 @@
 -- Quiz ao vivo ligado à turma: modalidade por equipe (com dinâmica do impostor) e individual.
 -- O resultado vira uma atividade encerrada com nota para cada aluno, então entra
 -- automaticamente no quadro de notas, no XP e no ranking da turma.
--- Depende de 20261205150000_aluno_login_ra.sql
+-- Depende de 0005_aluno_login_ra.sql
 
 -- ============ Atividades passam a ter tipo ============
 ALTER TABLE public.activities
@@ -29,7 +29,7 @@ CREATE TABLE public.quiz_sessions (
   round_state TEXT NOT NULL DEFAULT 'question' CHECK (round_state IN ('question', 'revealed')),
   round_started_at TIMESTAMP WITH TIME ZONE,
   activity_id UUID REFERENCES public.activities(id) ON DELETE SET NULL,
-  created_by UUID REFERENCES auth.users(id) ON DELETE SET NULL DEFAULT auth.uid(),
+  created_by UUID REFERENCES app.users(id) ON DELETE SET NULL DEFAULT app.uid(),
   created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
   finished_at TIMESTAMP WITH TIME ZONE
 );
@@ -42,7 +42,7 @@ ALTER TABLE public.activities
 -- Participantes: alunos da turma (entram pelo QR Code ou o professor adiciona)
 CREATE TABLE public.quiz_players (
   session_id UUID NOT NULL REFERENCES public.quiz_sessions(id) ON DELETE CASCADE,
-  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES app.users(id) ON DELETE CASCADE,
   display_name TEXT NOT NULL,
   ra TEXT,
   team_idx INT,
@@ -55,7 +55,7 @@ CREATE TABLE public.quiz_players (
 CREATE TABLE public.quiz_answers (
   session_id UUID NOT NULL REFERENCES public.quiz_sessions(id) ON DELETE CASCADE,
   round INT NOT NULL,
-  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES app.users(id) ON DELETE CASCADE,
   answer BOOLEAN NOT NULL,
   answered_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
   PRIMARY KEY (session_id, round, user_id)
@@ -68,11 +68,11 @@ AS $$
   SELECT EXISTS (
     SELECT 1 FROM public.quiz_sessions s
     JOIN public.tenant_members m ON m.tenant_id = s.tenant_id
-    WHERE s.id = _session_id AND m.user_id = auth.uid()
+    WHERE s.id = _session_id AND m.user_id = app.uid()
   );
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.is_quiz_teacher(UUID) FROM anon;
+REVOKE EXECUTE ON FUNCTION public.is_quiz_teacher(UUID) FROM app_anon;
 
 -- ============ RLS ============
 -- Aluno não lê as tabelas direto (as afirmações ficam escondidas); usa as RPCs abaixo.
@@ -81,17 +81,17 @@ ALTER TABLE public.quiz_players ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.quiz_answers ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Teachers manage quiz sessions" ON public.quiz_sessions
-  FOR ALL TO authenticated
+  FOR ALL TO app_user
   USING (public.is_tenant_member(tenant_id))
   WITH CHECK (public.is_tenant_member(tenant_id) AND public.is_class_teacher(class_id));
 
 CREATE POLICY "Teachers manage quiz players" ON public.quiz_players
-  FOR ALL TO authenticated
+  FOR ALL TO app_user
   USING (public.is_quiz_teacher(session_id))
   WITH CHECK (public.is_quiz_teacher(session_id));
 
 CREATE POLICY "Teachers read quiz answers" ON public.quiz_answers
-  FOR SELECT TO authenticated USING (public.is_quiz_teacher(session_id));
+  FOR SELECT TO app_user USING (public.is_quiz_teacher(session_id));
 
 -- ============ Funções internas ============
 
@@ -117,7 +117,7 @@ BEGIN
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public._quiz_create_activity(public.quiz_sessions) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public._quiz_create_activity(public.quiz_sessions) FROM PUBLIC, app_anon, app_user;
 
 -- ============ RPCs ============
 
@@ -135,7 +135,7 @@ AS $$
   WHERE s.join_code = upper(trim(_code));
 $$;
 
-GRANT EXECUTE ON FUNCTION public.get_quiz_by_code(TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_quiz_by_code(TEXT) TO app_anon, app_user;
 
 -- Aluno entra na partida (e na turma, se ainda não estiver nela)
 CREATE OR REPLACE FUNCTION public.join_quiz_session(_code TEXT, _team_idx INT DEFAULT NULL)
@@ -148,7 +148,7 @@ DECLARE
   _ra TEXT;
   _team INT := _team_idx;
 BEGIN
-  IF auth.uid() IS NULL THEN
+  IF app.uid() IS NULL THEN
     RAISE EXCEPTION 'not_authenticated';
   END IF;
 
@@ -161,10 +161,10 @@ BEGIN
   END IF;
 
   SELECT
-    COALESCE(NULLIF(trim(u.raw_user_meta_data->>'full_name'), ''), split_part(u.email, '@', 1)),
-    NULLIF(upper(trim(u.raw_user_meta_data->>'ra')), '')
+    COALESCE(NULLIF(trim(u.full_name), ''), split_part(u.email, '@', 1)),
+    NULLIF(upper(trim(u.ra)), '')
   INTO _name, _ra
-  FROM auth.users u WHERE u.id = auth.uid();
+  FROM app.users u WHERE u.id = app.uid();
 
   -- Garante a matrícula na turma (lista de chamada)
   IF NOT public.is_class_student(_s.class_id) THEN
@@ -172,17 +172,17 @@ BEGIN
       RAISE EXCEPTION 'ra_required';
     END IF;
     INSERT INTO public.class_students (class_id, user_id, display_name, ra)
-    VALUES (_s.class_id, auth.uid(), _name, _ra)
+    VALUES (_s.class_id, app.uid(), _name, _ra)
     ON CONFLICT (class_id, user_id) DO NOTHING;
   ELSE
     SELECT display_name, COALESCE(ra, _ra) INTO _name, _ra
-    FROM public.class_students WHERE class_id = _s.class_id AND user_id = auth.uid();
+    FROM public.class_students WHERE class_id = _s.class_id AND user_id = app.uid();
   END IF;
 
   IF _s.mode = 'team' THEN
     IF _team IS NULL THEN
       -- Já está numa equipe? mantém
-      SELECT team_idx INTO _team FROM public.quiz_players WHERE session_id = _s.id AND user_id = auth.uid();
+      SELECT team_idx INTO _team FROM public.quiz_players WHERE session_id = _s.id AND user_id = app.uid();
       IF _team IS NULL THEN
         RAISE EXCEPTION 'team_required';
       END IF;
@@ -195,7 +195,7 @@ BEGIN
   END IF;
 
   INSERT INTO public.quiz_players (session_id, user_id, display_name, ra, team_idx)
-  VALUES (_s.id, auth.uid(), _name, _ra, _team)
+  VALUES (_s.id, app.uid(), _name, _ra, _team)
   ON CONFLICT (session_id, user_id) DO UPDATE
     -- Troca de equipe só antes de começar
     SET team_idx = CASE WHEN _s.status = 'lobby' THEN EXCLUDED.team_idx ELSE quiz_players.team_idx END;
@@ -204,7 +204,7 @@ BEGIN
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.join_quiz_session(TEXT, INT) FROM anon;
+REVOKE EXECUTE ON FUNCTION public.join_quiz_session(TEXT, INT) FROM app_anon;
 
 -- Estado da partida para o aluno (sem expor a resposta antes da revelação)
 CREATE OR REPLACE FUNCTION public.quiz_state(_session_id UUID)
@@ -223,7 +223,7 @@ DECLARE
   _left INT;
 BEGIN
   SELECT * INTO _s FROM public.quiz_sessions WHERE id = _session_id;
-  SELECT * INTO _p FROM public.quiz_players WHERE session_id = _session_id AND user_id = auth.uid();
+  SELECT * INTO _p FROM public.quiz_players WHERE session_id = _session_id AND user_id = app.uid();
   IF _s.id IS NULL OR _p.user_id IS NULL THEN
     RAISE EXCEPTION 'not_in_quiz';
   END IF;
@@ -232,7 +232,7 @@ BEGIN
   _st := _s.statements -> _s.current_round;
 
   SELECT answer INTO _my_answer FROM public.quiz_answers
-  WHERE session_id = _s.id AND round = _s.current_round AND user_id = auth.uid();
+  WHERE session_id = _s.id AND round = _s.current_round AND user_id = app.uid();
 
   -- Pontuação do aluno só conta rodadas já reveladas
   SELECT
@@ -240,11 +240,11 @@ BEGIN
     COUNT(*)
   INTO _correct, _answered
   FROM public.quiz_answers a
-  WHERE a.session_id = _s.id AND a.user_id = auth.uid()
+  WHERE a.session_id = _s.id AND a.user_id = app.uid()
     AND (a.round < _s.current_round OR (a.round = _s.current_round AND _s.round_state = 'revealed') OR _s.status = 'finished');
 
   IF _s.activity_id IS NOT NULL THEN
-    SELECT * INTO _sub FROM public.activity_submissions WHERE activity_id = _s.activity_id AND user_id = auth.uid();
+    SELECT * INTO _sub FROM public.activity_submissions WHERE activity_id = _s.activity_id AND user_id = app.uid();
   END IF;
 
   _left := CASE
@@ -280,7 +280,7 @@ BEGIN
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.quiz_state(UUID) FROM anon;
+REVOKE EXECUTE ON FUNCTION public.quiz_state(UUID) FROM app_anon;
 
 -- Resposta do aluno no modo individual (rodada atual, dentro do tempo)
 CREATE OR REPLACE FUNCTION public.quiz_answer(_session_id UUID, _answer BOOLEAN)
@@ -292,7 +292,7 @@ DECLARE
 BEGIN
   SELECT * INTO _s FROM public.quiz_sessions WHERE id = _session_id;
   IF _s.id IS NULL OR NOT EXISTS (
-    SELECT 1 FROM public.quiz_players WHERE session_id = _session_id AND user_id = auth.uid()
+    SELECT 1 FROM public.quiz_players WHERE session_id = _session_id AND user_id = app.uid()
   ) THEN
     RAISE EXCEPTION 'not_in_quiz';
   END IF;
@@ -302,12 +302,12 @@ BEGIN
   END IF;
 
   INSERT INTO public.quiz_answers (session_id, round, user_id, answer)
-  VALUES (_session_id, _s.current_round, auth.uid(), _answer)
+  VALUES (_session_id, _s.current_round, app.uid(), _answer)
   ON CONFLICT (session_id, round, user_id) DO UPDATE SET answer = EXCLUDED.answer, answered_at = now();
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.quiz_answer(UUID, BOOLEAN) FROM anon;
+REVOKE EXECUTE ON FUNCTION public.quiz_answer(UUID, BOOLEAN) FROM app_anon;
 
 -- Controle do professor: start | reveal | next | finish (finish do modo individual lança as notas)
 CREATE OR REPLACE FUNCTION public.quiz_control(_session_id UUID, _action TEXT)
@@ -373,7 +373,7 @@ BEGIN
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.quiz_control(UUID, TEXT) FROM anon;
+REVOKE EXECUTE ON FUNCTION public.quiz_control(UUID, TEXT) FROM app_anon;
 
 -- Fim do quiz por equipe: recebe a pontuação de cada equipe e lança as notas.
 --   _results = [{"team_idx": 0, "points": 180, "correct": 7, "rounds": 10}, ...]
@@ -443,4 +443,4 @@ BEGIN
 END;
 $$;
 
-REVOKE EXECUTE ON FUNCTION public.finish_team_quiz(UUID, JSONB) FROM anon;
+REVOKE EXECUTE ON FUNCTION public.finish_team_quiz(UUID, JSONB) FROM app_anon;

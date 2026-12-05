@@ -1,27 +1,10 @@
 /**
- * Conta de aluno = RA + senha.
- *
- * O Supabase Auth exige e-mail, então o RA vira um e-mail técnico
- * (`<ra>@<domínio>`), que nunca recebe mensagens. Para funcionar, a
- * confirmação de e-mail precisa estar desligada no Auth do servidor
- * (GOTRUE_MAILER_AUTOCONFIRM=true / "Confirm email" desativado).
- * Professores continuam entrando com e-mail de verdade.
+ * Conta de aluno = RA + senha (sem e-mail).
+ * Professores entram com e-mail; o servidor aceita os dois no mesmo login.
  */
-export const STUDENT_EMAIL_DOMAIN: string =
-  (import.meta.env.VITE_STUDENT_EMAIL_DOMAIN as string | undefined) || 'aluno.classone.app';
 
 /** RA em maiúsculas, só letras, números, ponto, hífen e sublinhado. */
 export const normalizeRa = (value: string) => value.toUpperCase().replace(/[^A-Z0-9._-]/g, '').slice(0, 20);
-
-export const raToEmail = (ra: string) => `${normalizeRa(ra).toLowerCase()}@${STUDENT_EMAIL_DOMAIN}`;
-
-export const isStudentEmail = (email?: string | null) => Boolean(email?.toLowerCase().endsWith(`@${STUDENT_EMAIL_DOMAIN}`));
-
-export const raFromEmail = (email?: string | null) =>
-  isStudentEmail(email) ? email!.split('@')[0].toUpperCase() : null;
-
-/** Login aceita e-mail (professor) ou RA (aluno). */
-export const loginToEmail = (login: string) => (login.includes('@') ? login.trim() : raToEmail(login));
 
 /** Extrai o código da turma de um QR Code (URL .../entrar/ABC123) ou do texto puro. */
 export function codeFromScan(text: string): string | null {

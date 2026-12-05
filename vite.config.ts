@@ -11,6 +11,10 @@ export default defineConfig(() => ({
     hmr: {
       overlay: false,
     },
+    // API local (npm run dev:api)
+    proxy: {
+      "/api": "http://localhost:3000",
+    },
   },
   plugins: [
     react(),
@@ -44,6 +48,7 @@ export default defineConfig(() => ({
         globPatterns: ["**/*.{js,css,html,svg,png,ico,woff2}"],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         navigateFallback: "/index.html",
+        navigateFallbackDenylist: [/^\/api\//, /^\/health$/],
         cleanupOutdatedCaches: true,
         runtimeCaching: [
           {

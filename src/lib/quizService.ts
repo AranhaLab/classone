@@ -1,4 +1,4 @@
-import { supabase } from '@/integrations/supabase/client';
+import { api, qs } from '@/lib/api';
 import { Statement } from '@/types/game';
 
 export interface SavedQuiz {
@@ -11,69 +11,25 @@ export interface SavedQuiz {
   created_at: string;
 }
 
-export async function saveQuiz(tenantId: string, classId: string | null, title: string, statements: Statement[], teamNames: string[]): Promise<SavedQuiz> {
-  const { data, error } = await (supabase as any)
-    .from('quizzes')
-    .insert({
-      tenant_id: tenantId,
-      class_id: classId,
-      title,
-      statements: JSON.stringify(statements),
-      team_names: JSON.stringify(teamNames),
-    })
-    .select()
-    .single();
+const parse = (q: any): SavedQuiz => ({
+  ...q,
+  statements: typeof q.statements === 'string' ? JSON.parse(q.statements) : q.statements,
+  team_names: typeof q.team_names === 'string' ? JSON.parse(q.team_names) : q.team_names,
+});
 
-  if (error) throw error;
-  return {
-    ...data,
-    statements: typeof data.statements === 'string' ? JSON.parse(data.statements) : data.statements,
-    team_names: typeof data.team_names === 'string' ? JSON.parse(data.team_names) : data.team_names,
-  };
+export async function saveQuiz(tenantId: string, classId: string | null, title: string, statements: Statement[], teamNames: string[]): Promise<SavedQuiz> {
+  return parse(await api.post('/quizzes', { tenant_id: tenantId, class_id: classId, title, statements, team_names: teamNames }));
 }
 
 export async function fetchQuizzes(tenantId: string, classId?: string): Promise<SavedQuiz[]> {
-  let query = (supabase as any)
-    .from('quizzes')
-    .select('*')
-    .eq('tenant_id', tenantId);
-  if (classId) query = query.eq('class_id', classId);
-  const { data, error } = await query.order('created_at', { ascending: false });
-
-  if (error) throw error;
-  return (data || []).map((q: any) => ({
-    ...q,
-    statements: typeof q.statements === 'string' ? JSON.parse(q.statements) : q.statements,
-    team_names: typeof q.team_names === 'string' ? JSON.parse(q.team_names) : q.team_names,
-  }));
+  const data = await api.get<any[]>(`/quizzes${qs({ tenant_id: tenantId, class_id: classId })}`);
+  return (data || []).map(parse);
 }
 
 export async function updateQuiz(id: string, classId: string | null, title: string, statements: Statement[], teamNames: string[]): Promise<SavedQuiz> {
-  const { data, error } = await (supabase as any)
-    .from('quizzes')
-    .update({
-      class_id: classId,
-      title,
-      statements: JSON.stringify(statements),
-      team_names: JSON.stringify(teamNames),
-    })
-    .eq('id', id)
-    .select()
-    .single();
-
-  if (error) throw error;
-  return {
-    ...data,
-    statements: typeof data.statements === 'string' ? JSON.parse(data.statements) : data.statements,
-    team_names: typeof data.team_names === 'string' ? JSON.parse(data.team_names) : data.team_names,
-  };
+  return parse(await api.patch(`/quizzes/${id}`, { class_id: classId, title, statements, team_names: teamNames }));
 }
 
 export async function deleteQuiz(id: string): Promise<void> {
-  const { error } = await (supabase as any)
-    .from('quizzes')
-    .delete()
-    .eq('id', id);
-
-  if (error) throw error;
+  await api.del(`/quizzes/${id}`);
 }
