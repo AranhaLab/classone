@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Circle, Loader2, Lock, Plus, Save, Trash2 } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Circle, ClipboardPaste, Loader2, Lock, Plus, Save, Trash2 } from 'lucide-react';
+import BulkImportDialog from '@/components/BulkImportDialog';
+import type { ParsedQuestion } from '@/lib/bulkImport';
 import TeacherLayout from '@/components/TeacherLayout';
 import EmptyState from '@/components/EmptyState';
 import { Button } from '@/components/ui/button';
@@ -46,6 +48,7 @@ const ActivityEditorPage = () => {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -77,6 +80,15 @@ const ActivityEditorPage = () => {
   }, [classId, activityId, isNew]);
 
   const locked = submissions.length > 0;
+
+  const isBlank = (q: ActivityQuestion) => !q.prompt.trim() && q.options.every(o => !o.trim() || o === 'Verdadeiro' || o === 'Falso');
+
+  const importQuestions = (parsed: ParsedQuestion[], replace: boolean) =>
+    setQuestions(prev => [
+      // A pergunta vazia inicial não fica na frente das importadas.
+      ...(replace ? [] : prev.filter(q => !isBlank(q))),
+      ...parsed.map(p => ({ position: 0, prompt: p.prompt, options: p.options, correct_index: p.correct_index, points: p.points })),
+    ]);
 
   const updateQuestion = (idx: number, patch: Partial<ActivityQuestion>) =>
     setQuestions(prev => prev.map((q, i) => (i === idx ? { ...q, ...patch } : q)));
@@ -252,6 +264,16 @@ const ActivityEditorPage = () => {
             <Button variant="outline" className="gap-2" onClick={() => setQuestions(prev => [...prev, newQuestion('truefalse')])}>
               <Plus className="w-4 h-4" /> Verdadeiro ou falso
             </Button>
+            <Button variant="outline" className="gap-2" onClick={() => setImportOpen(true)}>
+              <ClipboardPaste className="w-4 h-4" /> Colar texto
+            </Button>
+            <BulkImportDialog
+              kind="questions"
+              open={importOpen}
+              onOpenChange={setImportOpen}
+              hasItems={questions.some(q => !isBlank(q))}
+              onImport={importQuestions}
+            />
           </div>
         )}
       </div>

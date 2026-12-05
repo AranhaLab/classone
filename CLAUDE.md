@@ -158,6 +158,7 @@ Migração nova: crie `NNNN_nome.sql` na pasta. Tabela nova precisa de `GRANT ..
   - O número de chamada é a ordem alfabética.
   - Frequência = presenças ÷ aulas registradas; as faltas justificadas não contam. Cores: ≥ 75% verde, ≥ 60% laranja, abaixo disso vermelho.
   - O professor pode corrigir nome e RA e exportar CSV (P, F ou J por data).
+- **Colar texto** (`src/lib/bulkImport.ts` + `BulkImportDialog`): nos editores de afirmações do quiz (`SetupPage`) e de perguntas da atividade (`ActivityEditorPage`), além de criar uma por uma dá para colar uma lista (normalmente gerada por IA; o botão "Copiar prompt para IA" traz o formato). Blocos numerados ou separados por linha em branco; `Resposta: Verdadeiro/Falso` ou letra (`Resposta: B`), `Justificativa:` e `Pontos:` opcionais; aceita `(V)/(F)`, alternativa marcada com `*` e negrito de markdown. A justificativa só é usada no quiz (pergunta de atividade não tem esse campo). Mostra prévia e os itens com problema antes de criar; "Substituir as atuais" ou adicionar. Testes em `src/test/bulkImport.test.ts`.
 - **Quiz de equipes**:
   - Cada equipe aposta e responde V ou F.
   - O botão "Exibir resposta" só habilita quando todas as equipes ativas apostaram e responderam (`revealResult`).
