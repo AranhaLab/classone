@@ -44,43 +44,43 @@ const QuizPreviewDialog = ({ open, onOpenChange, statements }: Props) => {
 
         <div className="flex-1 overflow-y-auto px-5 pb-2 min-h-2">
           {!revealed ? (
-            <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-center">
-              <p className="text-[10px] text-primary font-display uppercase tracking-wider mb-1">
+            <div className="rounded-lg bg-primary text-[#313841] p-3 text-center">
+              <p className="text-[10px] font-display font-semibold uppercase tracking-wider mb-1 opacity-75">
                 Afirmação #{idx + 1}
               </p>
               {current.contentType === 'code' ? (
-                <pre className="text-left text-xs font-mono bg-background/60 border border-border rounded-md p-2 overflow-x-auto whitespace-pre max-h-[45vh]">
+                <pre className="text-left text-xs font-mono bg-white/90 text-[#313841] rounded-md p-2 overflow-x-auto whitespace-pre max-h-[45vh]">
                   <code>{current.text}</code>
                 </pre>
               ) : (
-                <p className="text-base font-medium text-foreground leading-snug">"{current.text}"</p>
+                <p className="text-base font-medium leading-snug">"{current.text}"</p>
               )}
-              <div className="mt-2 flex items-center justify-center gap-2 text-[10px] text-muted-foreground">
+              <div className="mt-2 flex items-center justify-center gap-2 text-[10px] opacity-75">
                 <Coins className="w-3 h-3" /> Equipes apostam e respondem V/F
               </div>
             </div>
           ) : (
-            <div className={`rounded-lg border p-3 text-center ${
-              current.isTrue ? 'border-green-500/50 bg-green-500/10' : 'border-red-500/50 bg-red-500/10'
+            <div className={`rounded-lg p-3 text-center text-white ${
+              current.isTrue ? "bg-green-600" : "bg-red-600"
             }`}>
-              <p className="text-[10px] font-display uppercase tracking-wider mb-1 text-muted-foreground">
+              <p className="text-[10px] font-display font-semibold uppercase tracking-wider mb-1 text-white/80">
                 Afirmação #{idx + 1}
               </p>
               {current.contentType === 'code' ? (
-                <pre className="text-left text-xs font-mono bg-background/60 border border-border rounded-md p-2 overflow-x-auto whitespace-pre max-h-[30vh]">
+                <pre className="text-left text-xs font-mono bg-white/90 text-[#313841] rounded-md p-2 overflow-x-auto whitespace-pre max-h-[30vh]">
                   <code>{current.text}</code>
                 </pre>
               ) : (
-                <p className="text-base font-medium text-foreground mb-2">"{current.text}"</p>
+                <p className="text-base font-medium mb-2">"{current.text}"</p>
               )}
               <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-display text-xs ${
-                current.isTrue ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'
+                current.isTrue ? "bg-white text-green-700" : "bg-white text-red-700"
               }`}>
                 {current.isTrue ? <Check className="w-3 h-3" /> : <X className="w-3 h-3" />}
                 {current.isTrue ? 'VERDADEIRO' : 'FALSO'}
               </div>
               {current.justification && current.justification.trim().length > 0 && (
-                <p className="mt-2 text-xs text-muted-foreground italic max-w-xl mx-auto">
+                <p className="mt-2 text-xs text-white/90 italic max-w-xl mx-auto">
                   {current.justification}
                 </p>
               )}

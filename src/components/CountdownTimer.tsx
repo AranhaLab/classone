@@ -43,17 +43,17 @@ const CountdownTimer = () => {
   const isExpired = seconds === 0;
 
   return (
-    <div className={`rounded-xl border p-4 transition-colors ${
+    <div className={`rounded-xl p-4 shadow-md transition-colors ${
       isExpired
-        ? 'border-destructive/50 bg-destructive/10'
+        ? 'bg-red-700 text-white'
         : isLow
-        ? 'border-team-4/50 bg-team-4/5'
-        : 'border-primary/30 bg-primary/5'
+        ? 'bg-team-solid-4 text-white'
+        : 'bg-card'
     }`}>
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
-          <Timer className={`w-4 h-4 ${isExpired ? 'text-destructive' : isLow ? 'text-team-4' : 'text-primary'}`} />
-          <span className="font-display text-xs text-muted-foreground uppercase tracking-wider">
+          <Timer className={`w-4 h-4 ${isExpired || isLow ? '' : 'text-primary'}`} />
+          <span className="font-display text-xs uppercase tracking-wider opacity-80">
             Cronômetro
           </span>
         </div>
@@ -62,7 +62,7 @@ const CountdownTimer = () => {
             size="sm"
             variant="ghost"
             onClick={toggle}
-            className="h-7 w-7 p-0"
+            className="h-7 w-7 p-0 hover:bg-white/15 hover:text-current"
             disabled={isExpired}
           >
             {running ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
@@ -71,7 +71,7 @@ const CountdownTimer = () => {
             size="sm"
             variant="ghost"
             onClick={reset}
-            className="h-7 w-7 p-0"
+            className="h-7 w-7 p-0 hover:bg-white/15 hover:text-current"
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </Button>
@@ -81,24 +81,24 @@ const CountdownTimer = () => {
       {/* Time display */}
       <div className="text-center mb-3">
         <span className={`font-display text-3xl font-bold tabular-nums ${
-          isExpired ? 'text-destructive' : isLow ? 'text-team-4 animate-pulse' : 'text-foreground'
+          isLow && !isExpired ? 'animate-pulse' : ''
         }`}>
           {String(mins).padStart(2, '0')}:{String(secs).padStart(2, '0')}
         </span>
       </div>
 
       {/* Progress bar */}
-      <div className="w-full h-1.5 bg-secondary rounded-full overflow-hidden">
+      <div className="w-full h-1.5 bg-white/20 rounded-full overflow-hidden">
         <div
           className={`h-full rounded-full transition-all duration-1000 ${
-            isExpired ? 'bg-destructive' : isLow ? 'bg-team-4' : 'bg-primary'
+            isExpired || isLow ? 'bg-white' : 'bg-primary'
           }`}
           style={{ width: `${progress}%` }}
         />
       </div>
 
       {isExpired && (
-        <p className="text-center text-xs text-destructive font-display mt-2 animate-pulse">
+        <p className="text-center text-xs font-display font-semibold mt-2 animate-pulse">
           Tempo esgotado!
         </p>
       )}

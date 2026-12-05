@@ -14,18 +14,18 @@ const Scoreboard = () => {
         return (
           <div
             key={team.id}
-            className={`relative rounded-xl border-2 ${style.border} bg-card p-4 text-center transition-all`}
+            className={`relative rounded-xl ${style.card} p-4 text-center shadow-md transition-all`}
           >
             {idx === 0 && game.phase !== 'setup' && (
-              <Trophy className={`absolute top-2 right-2 w-4 h-4 ${style.text}`} />
+              <Trophy className="absolute top-2 right-2 w-4 h-4" />
             )}
-            <p className={`font-display text-xs uppercase tracking-wider ${style.text} mb-1`}>
+            <p className="font-display text-xs font-semibold uppercase tracking-wider mb-1 opacity-90">
               {team.name}
             </p>
-            <p className={`font-display text-3xl font-bold ${style.text}`}>
+            <p className="font-display text-3xl font-bold">
               {team.points}
             </p>
-            <p className="text-xs text-muted-foreground mt-1">pontos</p>
+            <p className="text-xs mt-1 opacity-80">pontos</p>
           </div>
         );
       })}

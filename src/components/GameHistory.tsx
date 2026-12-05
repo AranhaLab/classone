@@ -31,7 +31,7 @@ const GameHistory = () => {
                   const h = team.history[i];
                   return (
                     <td key={team.id} className="text-center py-1">
-                      <span className={h.correct ? 'text-green-400' : 'text-red-400'}>
+                      <span className={h.correct ? 'text-success' : 'text-danger'}>
                         {h.correct ? '+' : '-'}{h.bet}
                       </span>
                       <span className="text-muted-foreground ml-1">({h.pointsAfter})</span>

@@ -1,46 +1,35 @@
-# Mestre do Quiz
+# Class One
 
-Desenvolva uma plataforma web interativa que possibilite a criação de uma gamificação para aulas de Banco de Dados. A plataforma deve permitir:
+Plataforma de sala de aula com turmas, atividades com nota automática, quadro de notas por período e gamificação (quiz por equipes com apostas).
 
-Divisão da turma em 4 equipes. Cada equipe deve começar com 100 pontos.
+## Desenvolvimento
 
-Inserção de 30 notícias (ou afirmações). Cada notícia deve ser classificada como verdadeira ou falsa, com base nos três últimos tópicos das aulas teóricas.
-
-Cada equipe deve apostar uma quantidade de pontos antes de cada rodada (ou seja, antes de responder se a notícia é verdadeira ou falsa). A aposta deve ser um valor entre 1 e a pontuação atual da equipe.
-
-Após a aposta, a equipe indica se a afirmação é verdadeira ou falsa. Se acertar, a equipe recebe os pontos apostados; se errar, perde os pontos apostados.
-
-A plataforma deve calcular a pontuação atual de cada equipe após cada rodada.
-
-Ao final das 30 afirmações, a equipe com a maior pontuação é declarada vencedora.
-
-A interface deve ser amigável, permitindo a visualização da pontuação de cada equipe, o histórico de apostas e respostas, e o ranking geral.
-
-A plataforma deve permitir a inserção e edição das 30 afirmações pelo professor, com as respostas verdadeiras ou falsas já pré-definidas.
-
-A plataforma deve ser responsiva, funcionando em diferentes dispositivos (desktop e mobile).
-
-Desenvolva o sistema utilizando [inserir as tecnologias desejadas, como HTML, CSS, JavaScript, ou frameworks como React ou Vue.js].
-
-This project was built with [Lovable](https://lovable.dev).
-
-**Live app**: https://mestredoquizz.lovable.app
-
-## Build with Lovable
-
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/af1df217-b729-4261-962b-aed027da782f).
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
-
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+Requisitos: Node.js 20+ e npm.
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
+cp .env.example .env   # preencha a URL e a chave do Supabase
+npm install
 npm run dev
+```
+
+## Banco de dados
+
+As migrações SQL ficam em `supabase/migrations` e devem ser aplicadas em ordem no banco do Supabase usado pela aplicação.
+
+## Build e deploy
+
+Build estático:
+
+```sh
+npm run build   # gera ./dist
+```
+
+Com Docker (nginx servindo o build):
+
+```sh
+docker build \
+  --build-arg VITE_SUPABASE_URL=https://seu-supabase.exemplo.com \
+  --build-arg VITE_SUPABASE_PUBLISHABLE_KEY=sua-chave-anon \
+  -t classone .
+docker run -d -p 8080:80 --name classone classone
 ```

@@ -13,11 +13,11 @@ const AnsweringPhase = () => {
   return (
     <div className="space-y-4">
       <StatementFullscreenModal statement={statement} roundNumber={game.currentRound + 1}>
-        <div className="rounded-xl border border-primary/30 bg-primary/5 p-6 text-center">
-          <p className="text-xs text-primary font-display uppercase tracking-wider mb-2">
+        <div className="rounded-xl bg-primary text-[#313841] p-6 text-center shadow-md">
+          <p className="text-xs font-display font-semibold uppercase tracking-wider mb-2 opacity-75">
             Afirmação #{game.currentRound + 1}
           </p>
-          <p className="text-lg font-medium text-foreground leading-relaxed">
+          <p className="text-lg font-medium leading-relaxed">
             "{statement.text}"
           </p>
         </div>
@@ -32,14 +32,14 @@ const AnsweringPhase = () => {
           if (team.points <= 0) return null;
 
           return (
-            <div key={team.id} className={`rounded-lg border ${style.border} ${style.bg} p-4`}>
+            <div key={team.id} className={`rounded-lg ${style.card} p-4 shadow-md`}>
               <div className="flex items-center justify-between mb-3">
-                <p className={`font-display text-sm ${style.text}`}>{team.name}</p>
-                <span className="text-xs text-muted-foreground">Aposta: {bet}</span>
+                <p className={`font-display text-sm font-semibold`}>{team.name}</p>
+                <span className="text-xs opacity-80">Aposta: {bet}</span>
               </div>
               {answered && !editing[team.id] ? (
                 <div className="flex items-center justify-between gap-2">
-                  <p className={`font-display text-sm ${style.text} flex items-center gap-1`}>
+                  <p className={`font-display text-sm font-semibold flex items-center gap-1`}>
                     {game.currentAnswers[team.id] ? (
                       <><Check className="w-4 h-4" /> Respondeu: Verdadeiro</>
                     ) : (
@@ -50,7 +50,7 @@ const AnsweringPhase = () => {
                     variant="ghost"
                     size="sm"
                     onClick={() => setEditing(p => ({ ...p, [team.id]: true }))}
-                    className="h-7 px-2 text-xs"
+                    className="h-7 px-2 text-xs hover:bg-white/20 hover:text-current"
                   >
                     <Pencil className="w-3 h-3 mr-1" /> Editar
                   </Button>
@@ -61,7 +61,7 @@ const AnsweringPhase = () => {
                     variant="outline"
                     size="sm"
                     onClick={() => { submitAnswer(team.id, true); setEditing(p => ({ ...p, [team.id]: false })); }}
-                    className="flex-1 border-green-500/50 text-green-400 hover:bg-green-500/10"
+                    className="flex-1 border-0 bg-white text-green-700 hover:bg-green-50 hover:text-green-800"
                   >
                     <Check className="w-4 h-4 mr-1" /> Verdadeiro
                   </Button>
@@ -69,7 +69,7 @@ const AnsweringPhase = () => {
                     variant="outline"
                     size="sm"
                     onClick={() => { submitAnswer(team.id, false); setEditing(p => ({ ...p, [team.id]: false })); }}
-                    className="flex-1 border-red-500/50 text-red-400 hover:bg-red-500/10"
+                    className="flex-1 border-0 bg-white text-red-700 hover:bg-red-50 hover:text-red-800"
                   >
                     <X className="w-4 h-4 mr-1" /> Falso
                   </Button>

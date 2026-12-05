@@ -9,48 +9,44 @@ import ResultPhase from '@/components/ResultPhase';
 import GameHistory from '@/components/GameHistory';
 import CountdownTimer from '@/components/CountdownTimer';
 import { ClipboardCheck, RotateCcw, Home } from 'lucide-react';
+import AppHeader from '@/components/AppHeader';
 
 const GamePage = () => {
   const navigate = useNavigate();
   const { game, resetGame } = useGame();
 
   useEffect(() => {
-    if (game.phase === 'setup' || game.statements.length === 0) navigate('/');
+    if (game.phase === 'setup' || game.statements.length === 0) navigate('/gamificacao');
     if (game.phase === 'finished') navigate('/results');
   }, [game.phase, game.statements.length, navigate]);
 
   return (
     <div className="min-h-screen bg-background bg-grid-pattern">
-      <div className="max-w-3xl mx-auto px-4 py-6">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-2">
-            <span className="text-lg">👨‍🏫</span>
-            <h1 className="font-display text-lg text-primary">Mestre Do Quiz</h1>
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="font-display text-sm text-muted-foreground">
-              Rodada <span className="text-foreground">{game.currentRound + 1}</span>
-              <span className="text-muted-foreground">/{game.statements.length}</span>
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="gap-1.5 text-xs"
-              onClick={() => navigate('/')}
-            >
-              <Home className="w-3.5 h-3.5" /> Início
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="font-display gap-1.5 text-xs"
-              onClick={() => { resetGame(); navigate('/'); }}
-            >
-              <RotateCcw className="w-3.5 h-3.5" /> Novo Jogo
-            </Button>
-          </div>
+      <AppHeader homeTo="/gamificacao">
+        <div className="hidden sm:block font-display text-sm text-muted-foreground">
+          Rodada <span className="text-foreground">{game.currentRound + 1}</span>
+          <span className="text-muted-foreground">/{game.statements.length}</span>
         </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="gap-1.5 text-xs hover:bg-secondary"
+          onClick={() => navigate('/gamificacao')}
+        >
+          <Home className="w-3.5 h-3.5" /> Início
+        </Button>
+        <Button
+          size="sm"
+          className="font-display gap-1.5 text-xs"
+          onClick={() => { resetGame(); navigate('/gamificacao'); }}
+        >
+          <RotateCcw className="w-3.5 h-3.5" /> Novo Jogo
+        </Button>
+      </AppHeader>
+      <div className="max-w-3xl mx-auto px-4 py-6">
+        <p className="sm:hidden mb-3 text-center font-display text-sm text-muted-foreground">
+          Rodada <span className="text-foreground">{game.currentRound + 1}</span>/{game.statements.length}
+        </p>
 
         {/* Progress */}
         <div className="w-full h-1 bg-secondary rounded-full mb-6 overflow-hidden">
