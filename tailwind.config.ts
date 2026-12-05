@@ -47,6 +47,10 @@ export default {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        "team-solid": Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map(n => [n, `hsl(var(--team-${n}-solid))`])),
+        "team-on": Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map(n => [n, `hsl(var(--team-${n}-on))`])),
+        success: "hsl(var(--success))",
+        danger: "hsl(var(--danger))",
         team: {
           1: "hsl(var(--team-1))",
           2: "hsl(var(--team-2))",

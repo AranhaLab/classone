@@ -29,4 +29,6 @@ export interface GameState {
   currentTeamIndex: number; // which team is acting (0-3)
   currentBets: Record<number, number>; // teamId -> bet amount for current round
   currentAnswers: Record<number, boolean | null>; // teamId -> answer for current round
+  /** Partida ligada a uma turma (quiz ao vivo): as notas são lançadas no fim. */
+  liveSessionId?: string | null;
 }

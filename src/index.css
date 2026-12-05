@@ -1,59 +1,127 @@
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Inter:wght@300;400;500;600;700&display=swap');
-
+/*
+  Paleta Class One
+  #eeeeee  0 0% 93%     claro (texto)
+  #ea9216  35 83% 50%   laranja (destaque)
+  #3a4750  205 16% 27%  ardósia
+  #313841  214 14% 22%  grafite
+*/
 @layer base {
   :root {
-    --background: 210 40% 98%;
-    --foreground: 230 25% 12%;
+    color-scheme: light;
+
+    --background: 0 0% 100%;
+    --foreground: 214 14% 22%;
 
     --card: 0 0% 100%;
-    --card-foreground: 230 25% 12%;
+    --card-foreground: 214 14% 22%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 230 25% 12%;
+    --popover-foreground: 214 14% 22%;
 
-    --primary: 200 100% 45%;
-    --primary-foreground: 0 0% 100%;
+    --primary: 35 83% 50%;
+    --primary-foreground: 214 14% 18%;
 
-    --secondary: 210 30% 94%;
-    --secondary-foreground: 230 25% 18%;
+    --secondary: 0 0% 93%;
+    --secondary-foreground: 214 14% 22%;
 
-    --muted: 210 30% 94%;
-    --muted-foreground: 215 15% 40%;
+    --muted: 0 0% 93%;
+    --muted-foreground: 205 16% 38%;
 
-    --accent: 280 80% 55%;
-    --accent-foreground: 0 0% 100%;
+    --accent: 35 83% 94%;
+    --accent-foreground: 214 14% 22%;
 
-    --destructive: 0 85% 50%;
+    --destructive: 0 72% 48%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 215 20% 88%;
-    --input: 215 20% 88%;
-    --ring: 200 100% 45%;
+    --border: 0 0% 88%;
+    --input: 0 0% 82%;
+    --ring: 35 83% 50%;
 
-    --radius: 0.75rem;
+    --radius: 0.85rem;
 
     /* Team colors */
-    --team-1: 200 100% 50%;
-    --team-2: 145 80% 45%;
-    --team-3: 35 100% 55%;
-    --team-4: 340 85% 55%;
-    --team-5: 270 80% 60%;
-    --team-6: 170 80% 45%;
-    --team-7: 15 90% 55%;
-    --team-8: 55 90% 50%;
+    --team-1: 205 85% 42%;
+    --team-2: 145 63% 34%;
+    --team-3: 32 90% 44%;
+    --team-4: 345 75% 47%;
+    --team-5: 265 55% 52%;
+    --team-6: 175 75% 30%;
+    --team-7: 12 80% 48%;
+    --team-8: 45 90% 36%;
+
+    /* Cards sólidos das equipes: fundo + cor do texto (claro ou escuro conforme o tom) */
+    --team-1-solid: 205 85% 42%;  --team-1-on: 0 0% 100%;
+    --team-2-solid: 145 63% 32%;  --team-2-on: 0 0% 100%;
+    --team-3-solid: 35 83% 50%;   --team-3-on: 214 14% 18%;
+    --team-4-solid: 345 75% 47%;  --team-4-on: 0 0% 100%;
+    --team-5-solid: 265 55% 52%;  --team-5-on: 0 0% 100%;
+    --team-6-solid: 175 75% 28%;  --team-6-on: 0 0% 100%;
+    --team-7-solid: 12 80% 50%;   --team-7-on: 0 0% 100%;
+    --team-8-solid: 45 95% 55%;   --team-8-on: 214 14% 18%;
+
+    /* Verdadeiro / falso */
+    --success: 145 63% 32%;
+    --danger: 0 72% 45%;
 
     --sidebar-background: 0 0% 100%;
-    --sidebar-foreground: 230 25% 18%;
-    --sidebar-primary: 200 100% 45%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 210 30% 94%;
-    --sidebar-accent-foreground: 230 25% 18%;
-    --sidebar-border: 215 20% 88%;
-    --sidebar-ring: 200 100% 45%;
+    --sidebar-foreground: 214 14% 22%;
+    --sidebar-primary: 35 83% 50%;
+    --sidebar-primary-foreground: 214 14% 18%;
+    --sidebar-accent: 0 0% 93%;
+    --sidebar-accent-foreground: 214 14% 22%;
+    --sidebar-border: 0 0% 88%;
+    --sidebar-ring: 35 83% 50%;
+  }
+}
+
+/*
+  Cards em chumbo: todo elemento com bg-card troca os tokens para a versão escura,
+  então textos, bordas, inputs e cores de equipe dentro dele ficam legíveis.
+*/
+@layer base {
+  [class~="bg-card"],
+  [class*="bg-card/"],
+  .surface-dark {
+    --card: 214 14% 22%;
+    --card-foreground: 0 0% 93%;
+    --popover: 214 14% 22%;
+    --popover-foreground: 0 0% 93%;
+    --background: 214 16% 17%;
+    --foreground: 0 0% 93%;
+    --secondary: 205 16% 27%;
+    --secondary-foreground: 0 0% 93%;
+    --muted: 205 16% 27%;
+    --muted-foreground: 205 14% 72%;
+    --accent: 205 16% 30%;
+    --accent-foreground: 0 0% 93%;
+    --border: 205 16% 32%;
+    --input: 205 16% 36%;
+    --destructive: 0 80% 62%;
+    --success: 145 60% 55%;
+    --danger: 0 85% 66%;
+
+    --team-1: 200 90% 60%;
+    --team-2: 145 65% 50%;
+    --team-3: 35 90% 56%;
+    --team-4: 340 85% 66%;
+    --team-5: 270 75% 72%;
+    --team-6: 170 70% 50%;
+    --team-7: 15 90% 62%;
+    --team-8: 55 90% 58%;
+
+    color: hsl(var(--card-foreground));
+    border-color: hsl(var(--border));
+  }
+
+  /* Headers, menus e listas suspensas: mesma superfície chumbo dos cards. */
+  .surface-dark {
+    background-color: hsl(var(--card));
   }
 }
 
@@ -68,19 +136,21 @@
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: 'Orbitron', sans-serif;
+    font-family: 'Poppins', sans-serif;
   }
 }
 
 @layer utilities {
   .font-display {
-    font-family: 'Orbitron', sans-serif;
+    font-family: 'Poppins', sans-serif;
   }
 
   .bg-grid-pattern {
-    background-image: 
-      linear-gradient(hsl(200 100% 40% / 0.06) 1px, transparent 1px),
-      linear-gradient(90deg, hsl(200 100% 40% / 0.06) 1px, transparent 1px);
-    background-size: 40px 40px;
+    background-image:
+      radial-gradient(ellipse 80% 40% at 50% 115%, hsl(35 83% 50% / 0.12), transparent 70%),
+      linear-gradient(hsl(214 14% 22% / 0.04) 1px, transparent 1px),
+      linear-gradient(90deg, hsl(214 14% 22% / 0.04) 1px, transparent 1px);
+    background-size: 100% 100%, 40px 40px, 40px 40px;
+    background-attachment: fixed;
   }
 }

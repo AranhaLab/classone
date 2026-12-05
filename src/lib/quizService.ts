@@ -3,16 +3,20 @@ import { Statement } from '@/types/game';
 
 export interface SavedQuiz {
   id: string;
+  tenant_id: string;
+  class_id: string | null;
   title: string;
   statements: Statement[];
   team_names: string[];
   created_at: string;
 }
 
-export async function saveQuiz(title: string, statements: Statement[], teamNames: string[]): Promise<SavedQuiz> {
+export async function saveQuiz(tenantId: string, classId: string | null, title: string, statements: Statement[], teamNames: string[]): Promise<SavedQuiz> {
   const { data, error } = await (supabase as any)
     .from('quizzes')
     .insert({
+      tenant_id: tenantId,
+      class_id: classId,
       title,
       statements: JSON.stringify(statements),
       team_names: JSON.stringify(teamNames),
@@ -28,11 +32,13 @@ export async function saveQuiz(title: string, statements: Statement[], teamNames
   };
 }
 
-export async function fetchQuizzes(): Promise<SavedQuiz[]> {
-  const { data, error } = await (supabase as any)
+export async function fetchQuizzes(tenantId: string, classId?: string): Promise<SavedQuiz[]> {
+  let query = (supabase as any)
     .from('quizzes')
     .select('*')
-    .order('created_at', { ascending: false });
+    .eq('tenant_id', tenantId);
+  if (classId) query = query.eq('class_id', classId);
+  const { data, error } = await query.order('created_at', { ascending: false });
 
   if (error) throw error;
   return (data || []).map((q: any) => ({
@@ -42,10 +48,11 @@ export async function fetchQuizzes(): Promise<SavedQuiz[]> {
   }));
 }
 
-export async function updateQuiz(id: string, title: string, statements: Statement[], teamNames: string[]): Promise<SavedQuiz> {
+export async function updateQuiz(id: string, classId: string | null, title: string, statements: Statement[], teamNames: string[]): Promise<SavedQuiz> {
   const { data, error } = await (supabase as any)
     .from('quizzes')
     .update({
+      class_id: classId,
       title,
       statements: JSON.stringify(statements),
       team_names: JSON.stringify(teamNames),

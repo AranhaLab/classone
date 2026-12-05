@@ -1,5 +1,9 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
+import { useClasses } from '@/hooks/use-classes';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+
+const NO_CLASS = 'none';
 import { useGame } from '@/context/GameContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -7,18 +11,23 @@ import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Statement } from '@/types/game';
-import { Plus, Trash2, Play, Edit2, Save, Loader2, UserPlus, UserMinus, ArrowLeft, Eye } from 'lucide-react';
+import { Plus, Trash2, Play, Edit2, Save, Loader2, UserPlus, UserMinus, ArrowLeft, Eye, Users, User } from 'lucide-react';
+import { QuizMode, createQuizSession } from '@/lib/liveQuizService';
 import { saveQuiz, updateQuiz, SavedQuiz } from '@/lib/quizService';
 import { useToast } from '@/hooks/use-toast';
 import { getTeamStyle } from '@/lib/teamStyles';
 import QuizPreviewDialog from '@/components/QuizPreviewDialog';
+import AppHeader from '@/components/AppHeader';
+import { useAuth } from '@/context/AuthContext';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 
 const SetupPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const editQuiz = (location.state as any)?.editQuiz as SavedQuiz | undefined;
-  const { game, setStatements, startGame, updateTeamName, updateTeamPoints, addTeam, removeTeam } = useGame();
+  const { game, setStatements, startGame, updateTeamName, updateTeamPoints, addTeam, removeTeam, setLiveSession } = useGame();
+  const [mode, setMode] = useState<QuizMode>(((location.state as any)?.mode as QuizMode) || 'team');
+  const [creating, setCreating] = useState(false);
   const [items, setItems] = useState<Statement[]>(
     editQuiz
       ? editQuiz.statements
@@ -33,6 +42,11 @@ const SetupPage = () => {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [pointsDialogOpen, setPointsDialogOpen] = useState(false);
   const { toast } = useToast();
+  const { tenant } = useAuth();
+  const { classes } = useClasses();
+  const [searchParams] = useSearchParams();
+  const [classId, setClassId] = useState<string>(editQuiz?.class_id || searchParams.get('turma') || NO_CLASS);
+  const backTo = classId !== NO_CLASS ? `/turmas/${classId}?aba=gamificacao` : '/gamificacao';
 
   // Pre-fill team names when editing
   useEffect(() => {
@@ -58,13 +72,53 @@ const SetupPage = () => {
   const handleStart = () => {
     const valid = items.filter(s => s.text.trim().length > 0);
     if (valid.length < 1) return;
+    if (mode === 'individual') {
+      createLive('individual');
+      return;
+    }
     setPointsDialogOpen(true);
   };
 
+  const validStatements = () =>
+    items.filter(s => s.text.trim().length > 0).map((s, i) => ({ ...s, id: i + 1 }));
+
+  // Com turma, a partida vira um quiz ao vivo: alunos entram pelo QR Code e as notas são lançadas no fim.
+  const createLive = async (liveMode: QuizMode) => {
+    if (!tenant || classId === NO_CLASS) return;
+    setCreating(true);
+    try {
+      const statements = validStatements();
+      const session = await createQuizSession({
+        tenant_id: tenant.id,
+        class_id: classId,
+        quiz_id: editQuiz?.id ?? null,
+        title: quizTitle.trim() || `Quiz ${new Date().toLocaleDateString('pt-BR')}`,
+        mode: liveMode,
+        statements,
+        teams: liveMode === 'team' ? game.teams.map(t => t.name) : [],
+      });
+      if (liveMode === 'team') {
+        setStatements(statements);
+        navigate(`/jogo/sala/${session.id}`);
+      } else {
+        navigate(`/quiz-ao-vivo/${session.id}`);
+      }
+    } catch {
+      toast({ title: 'Não foi possível criar a sala do quiz', variant: 'destructive' });
+    } finally {
+      setCreating(false);
+      setPointsDialogOpen(false);
+    }
+  };
+
   const confirmStart = () => {
-    const valid = items.filter(s => s.text.trim().length > 0);
-    if (valid.length < 1) return;
-    const statements = valid.map((s, i) => ({ ...s, id: i + 1 }));
+    const statements = validStatements();
+    if (statements.length < 1) return;
+    if (classId !== NO_CLASS) {
+      createLive('team');
+      return;
+    }
+    setLiveSession(null);
     setStatements(statements);
     startGame(statements);
     setPointsDialogOpen(false);
@@ -75,20 +129,21 @@ const SetupPage = () => {
 
   const handleSave = async () => {
     const valid = items.filter(s => s.text.trim().length > 0);
-    if (valid.length < 1) return;
+    if (valid.length < 1 || !tenant) return;
     const title = quizTitle.trim() || `Quiz ${new Date().toLocaleDateString('pt-BR')}`;
     try {
       setSaving(true);
       const statements = valid.map((s, i) => ({ ...s, id: i + 1 }));
       const teamNames = game.teams.map(t => t.name);
+      const linkedClass = classId === NO_CLASS ? null : classId;
       if (editQuiz) {
-        await updateQuiz(editQuiz.id, title, statements, teamNames);
+        await updateQuiz(editQuiz.id, linkedClass, title, statements, teamNames);
         toast({ title: 'Quiz atualizado com sucesso!' });
       } else {
-        await saveQuiz(title, statements, teamNames);
+        await saveQuiz(tenant.id, linkedClass, title, statements, teamNames);
         toast({ title: 'Quiz salvo com sucesso!' });
       }
-      navigate('/');
+      navigate(backTo);
     } catch {
       toast({ title: 'Erro ao salvar quiz', variant: 'destructive' });
     } finally {
@@ -98,24 +153,17 @@ const SetupPage = () => {
 
   return (
     <div className="min-h-screen bg-background bg-grid-pattern">
+      <AppHeader homeTo="/gamificacao">
+        <Button variant="ghost" size="sm" onClick={() => navigate(backTo)} className="gap-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-secondary">
+          <ArrowLeft className="w-4 h-4" /> Voltar
+        </Button>
+      </AppHeader>
       <div className="max-w-3xl mx-auto px-4 py-8">
-        {/* Back button */}
-        <div className="mb-4">
-          <Button variant="ghost" size="sm" onClick={() => navigate('/')} className="gap-1.5 text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="w-4 h-4" /> Voltar
-          </Button>
-        </div>
-
-        {/* Header */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center gap-2 mb-2">
-            <span className="text-3xl">👨‍🏫</span>
-            <h1 className="font-display text-3xl md:text-4xl font-bold text-primary">
-              Mestre Do Quiz
-            </h1>
-          </div>
+        {/* Título */}
+        <div className="mb-8">
+          <h1 className="font-display text-2xl md:text-3xl font-bold">Configurar quiz</h1>
           <p className="text-muted-foreground text-sm">
-            Plataforma de quiz interativo para gamificação em sala de aula
+            Monte as equipes e as afirmações da partida de gamificação.
           </p>
         </div>
 
@@ -128,9 +176,52 @@ const SetupPage = () => {
             placeholder="Ex: Quiz de Revisão - Aula 5"
             className="bg-background/50"
           />
+          <div className="mt-4 space-y-2">
+            <Label className="text-xs text-muted-foreground">Turma</Label>
+            <Select value={classId} onValueChange={setClassId}>
+              <SelectTrigger className="bg-background/50"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NO_CLASS}>Sem turma</SelectItem>
+                {classes.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
 
+        {/* Modalidade */}
+        <div className="grid gap-3 sm:grid-cols-2 mb-6" role="radiogroup" aria-label="Modalidade do quiz">
+          {([
+            { value: 'team', icon: Users, title: 'Por equipe', text: 'Cores, apostas e placar no telão. Alunos entram na equipe pelo QR Code. Dinâmica do impostor opcional (só o professor vê).' },
+            { value: 'individual', icon: User, title: 'Individual', text: 'Pergunta no telão; cada aluno responde no celular em até 1 minuto e vê se acertou.' },
+          ] as const).map(opt => {
+            const active = mode === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => setMode(opt.value)}
+                className={`rounded-xl border-2 p-4 text-left transition-colors ${
+                  active ? 'border-primary bg-primary text-[#313841]' : 'border-border bg-card hover:border-primary/60'
+                }`}
+              >
+                <p className="flex items-center gap-2 font-display font-bold"><opt.icon className="w-5 h-5" /> {opt.title}</p>
+                <p className={`mt-1 text-xs ${active ? 'text-[#313841]/80' : 'text-muted-foreground'}`}>{opt.text}</p>
+              </button>
+            );
+          })}
+        </div>
+        {classId === NO_CLASS && (
+          <p className="-mt-3 mb-6 text-xs text-muted-foreground">
+            {mode === 'individual'
+              ? 'O quiz individual precisa de uma turma: escolha a turma acima.'
+              : 'Sem turma, a partida roda só no telão e não gera notas. Escolha uma turma para os alunos entrarem pelo QR Code e receberem nota.'}
+          </p>
+        )}
+
         {/* Teams */}
+        {mode === 'team' && (
         <div className="rounded-xl border border-border bg-card p-5 mb-6">
           <div className="flex items-center justify-between mb-3">
             <h2 className="font-display text-sm text-primary">Equipes ({game.teams.length})</h2>
@@ -150,11 +241,11 @@ const SetupPage = () => {
             {game.teams.map((team, idx) => {
               const style = getTeamStyle(idx);
               return (
-                <div key={team.id} className={`rounded-lg border ${style.border} ${style.bg} p-3 text-center relative`}>
+                <div key={team.id} className={`rounded-lg ${style.card} p-3 text-center relative shadow-md`}>
                   {game.teams.length > 2 && (
                     <button
                       onClick={() => removeTeam(team.id)}
-                      className="absolute top-1 right-1 text-muted-foreground hover:text-destructive transition-colors"
+                      className="absolute top-1 right-1 opacity-70 hover:opacity-100 transition-opacity"
                     >
                       <UserMinus className="w-3 h-3" />
                     </button>
@@ -164,7 +255,7 @@ const SetupPage = () => {
                       <Input
                         value={teamNameInput}
                         onChange={e => setTeamNameInput(e.target.value)}
-                        className="h-8 text-xs"
+                        className="h-8 text-xs border-0 bg-white text-[#313841]"
                         onKeyDown={e => {
                           if (e.key === 'Enter') {
                             updateTeamName(team.id, teamNameInput);
@@ -180,7 +271,7 @@ const SetupPage = () => {
                   ) : (
                     <button
                       onClick={() => { setEditingTeam(team.id); setTeamNameInput(team.name); }}
-                      className={`font-display text-sm ${style.text} hover:underline inline-flex items-center gap-1`}
+                      className={`font-display text-sm font-semibold hover:underline inline-flex items-center gap-1`}
                     >
                       {team.name} <Edit2 className="w-3 h-3" />
                     </button>
@@ -191,15 +282,16 @@ const SetupPage = () => {
                       min={1}
                       value={team.points}
                       onChange={e => updateTeamPoints(team.id, parseInt(e.target.value) || 1)}
-                      className="w-16 h-6 text-xs text-center bg-background/60 border border-border rounded px-1 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-16 h-6 text-xs text-center bg-white text-[#313841] rounded px-1 focus:outline-none focus:ring-2 focus:ring-[#313841]"
                     />
-                    <span className="text-[10px] text-muted-foreground">pts</span>
+                    <span className="text-[10px] opacity-80">pts</span>
                   </div>
                 </div>
               );
             })}
           </div>
         </div>
+        )}
 
         {/* Statements */}
         <div className="rounded-xl border border-border bg-card p-5 mb-6">
@@ -261,7 +353,7 @@ const SetupPage = () => {
                         checked={item.isTrue}
                         onCheckedChange={v => updateItem(item.id, 'isTrue', v)}
                       />
-                      <Label className={`text-xs font-display ${item.isTrue ? 'text-green-400' : 'text-red-400'}`}>
+                      <Label className={`text-xs font-display ${item.isTrue ? 'text-success' : 'text-danger'}`}>
                         {item.isTrue ? 'Verdadeiro' : 'Falso'}
                       </Label>
                     </div>
@@ -305,11 +397,11 @@ const SetupPage = () => {
           <Button
             size="lg"
             onClick={handleStart}
-            disabled={validCount < 1}
+            disabled={validCount < 1 || creating || (mode === 'individual' && classId === NO_CLASS)}
             className="font-display gap-2 px-8"
           >
-            <Play className="w-4 h-4" />
-            Iniciar Jogo ({validCount} afirmações)
+            {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+            {mode === 'individual' ? 'Abrir quiz individual' : classId !== NO_CLASS ? 'Abrir sala das equipes' : 'Iniciar Jogo'} ({validCount} afirmações)
           </Button>
         </div>
 
@@ -327,17 +419,17 @@ const SetupPage = () => {
               {game.teams.map((team, idx) => {
                 const style = getTeamStyle(idx);
                 return (
-                  <div key={team.id} className={`flex items-center justify-between rounded-lg border ${style.border} ${style.bg} px-3 py-2`}>
-                    <span className={`font-display text-sm ${style.text}`}>{team.name}</span>
+                  <div key={team.id} className={`flex items-center justify-between rounded-lg ${style.card} px-3 py-2`}>
+                    <span className="font-display text-sm font-semibold">{team.name}</span>
                     <div className="flex items-center gap-1">
                       <input
                         type="number"
                         min={1}
                         value={team.points}
                         onChange={e => updateTeamPoints(team.id, parseInt(e.target.value) || 1)}
-                        className="w-20 h-8 text-sm text-center bg-background border border-border rounded px-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                        className="w-20 h-8 text-sm text-center bg-white text-[#313841] rounded px-2 focus:outline-none focus:ring-2 focus:ring-[#313841]"
                       />
-                      <span className="text-xs text-muted-foreground">pts</span>
+                      <span className="text-xs opacity-80">pts</span>
                     </div>
                   </div>
                 );
@@ -345,8 +437,9 @@ const SetupPage = () => {
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setPointsDialogOpen(false)}>Cancelar</Button>
-              <Button onClick={confirmStart} className="font-display gap-2">
-                <Play className="w-4 h-4" /> Começar
+              <Button onClick={confirmStart} disabled={creating} className="font-display gap-2">
+                {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+                {classId !== NO_CLASS ? 'Abrir sala das equipes' : 'Começar'}
               </Button>
             </DialogFooter>
           </DialogContent>

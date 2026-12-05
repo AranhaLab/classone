@@ -2,12 +2,17 @@ import { useState } from 'react';
 import { useGame } from '@/context/GameContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Coins, Check, X, Pencil } from 'lucide-react';
+import { Coins, Check, X, Pencil, Eye } from 'lucide-react';
 import { getTeamStyle } from '@/lib/teamStyles';
 import StatementFullscreenModal from './StatementFullscreenModal';
 
 const BettingPhase = () => {
-  const { game, placeBet, submitAnswer } = useGame();
+  const { game, placeBet, submitAnswer, revealResult } = useGame();
+  const activeTeams = game.teams.filter(t => t.points > 0);
+  const readyCount = activeTeams.filter(
+    t => game.currentBets[t.id] !== undefined && game.currentAnswers[t.id] !== undefined && game.currentAnswers[t.id] !== null,
+  ).length;
+  const allReady = activeTeams.length > 0 && readyCount === activeTeams.length;
   const [bets, setBets] = useState<Record<number, string>>({});
   const [editingAnswer, setEditingAnswer] = useState<Record<number, boolean>>({});
 
@@ -25,16 +30,16 @@ const BettingPhase = () => {
         statement={game.statements[game.currentRound]}
         roundNumber={game.currentRound + 1}
       >
-        <div className="rounded-xl border border-primary/30 bg-primary/5 p-6 text-center">
-          <p className="text-xs text-primary font-display uppercase tracking-wider mb-2">
+        <div className="rounded-xl bg-primary text-[#313841] p-6 text-center shadow-md">
+          <p className="text-xs font-display font-semibold uppercase tracking-wider mb-2 opacity-75">
             Afirmação #{game.currentRound + 1}
           </p>
           {game.statements[game.currentRound].contentType === 'code' ? (
-            <pre className="text-left text-sm font-mono bg-background/60 border border-border rounded-md p-3 overflow-x-auto whitespace-pre">
+            <pre className="text-left text-sm font-mono bg-white/90 text-[#313841] rounded-md p-3 overflow-x-auto whitespace-pre">
               <code>{game.statements[game.currentRound].text}</code>
             </pre>
           ) : (
-            <p className="text-lg font-medium text-foreground leading-relaxed">
+            <p className="text-lg font-medium leading-relaxed">
               "{game.statements[game.currentRound].text}"
             </p>
           )}
@@ -58,26 +63,26 @@ const BettingPhase = () => {
           const hasAnswered = answer !== undefined && answer !== null;
 
           if (team.points <= 0) return (
-            <div key={team.id} className={`rounded-lg border ${style.border} ${style.bg} p-4 opacity-50`}>
-              <p className={`font-display text-sm ${style.text}`}>{team.name}</p>
-              <p className="text-xs text-muted-foreground">Eliminada (0 pontos)</p>
+            <div key={team.id} className={`rounded-lg ${style.card} p-4 shadow-md opacity-50`}>
+              <p className={`font-display text-sm font-semibold`}>{team.name}</p>
+              <p className="text-xs opacity-80">Eliminada (0 pontos)</p>
             </div>
           );
 
           return (
-            <div key={team.id} className={`rounded-lg border ${style.border} ${style.bg} p-4 space-y-3`}>
+            <div key={team.id} className={`rounded-lg ${style.card} p-4 shadow-md space-y-3`}>
               <div className="flex items-center justify-between">
-                <p className={`font-display text-sm ${style.text}`}>{team.name}</p>
-                <span className="text-xs text-muted-foreground">{team.points} pts</span>
+                <p className={`font-display text-sm font-semibold`}>{team.name}</p>
+                <span className="text-xs opacity-80">{team.points} pts</span>
               </div>
 
               {/* Aposta */}
               <div>
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-display mb-1">Aposta</p>
+                <p className="text-[10px] uppercase tracking-wider opacity-75 font-display mb-1">Aposta</p>
                 {hasBet ? (
                   <div className="flex items-center gap-2">
-                    <Coins className={`w-4 h-4 ${style.text}`} />
-                    <span className={`font-display font-bold ${style.text}`}>
+                    <Coins className={`w-4 h-4`} />
+                    <span className={`font-display font-bold`}>
                       {game.currentBets[team.id]} pontos
                     </span>
                   </div>
@@ -90,9 +95,9 @@ const BettingPhase = () => {
                       placeholder={`1 - ${team.points}`}
                       value={bets[team.id] || ''}
                       onChange={e => setBets(prev => ({ ...prev, [team.id]: e.target.value }))}
-                      className="h-9 bg-background/50"
+                      className="h-9 border-0 bg-white text-[#313841] placeholder:text-[#3a4750]/60"
                     />
-                    <Button size="sm" onClick={() => handleBet(team.id)} className="shrink-0">
+                    <Button size="sm" onClick={() => handleBet(team.id)} className="shrink-0 bg-[#313841] text-white hover:bg-[#3a4750]">
                       Apostar
                     </Button>
                   </div>
@@ -101,10 +106,10 @@ const BettingPhase = () => {
 
               {/* Resposta */}
               <div>
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-display mb-1">Resposta</p>
+                <p className="text-[10px] uppercase tracking-wider opacity-75 font-display mb-1">Resposta</p>
                 {hasAnswered && !editingAnswer[team.id] ? (
                   <div className="flex items-center justify-between gap-2">
-                    <p className={`font-display text-sm ${style.text} flex items-center gap-1`}>
+                    <p className={`font-display text-sm font-semibold flex items-center gap-1`}>
                       {answer ? (
                         <><Check className="w-4 h-4" /> Verdadeiro</>
                       ) : (
@@ -115,7 +120,7 @@ const BettingPhase = () => {
                       variant="ghost"
                       size="sm"
                       onClick={() => setEditingAnswer(p => ({ ...p, [team.id]: true }))}
-                      className="h-7 px-2 text-xs"
+                      className="h-7 px-2 text-xs hover:bg-white/20 hover:text-current"
                     >
                       <Pencil className="w-3 h-3 mr-1" /> Editar
                     </Button>
@@ -126,7 +131,7 @@ const BettingPhase = () => {
                       variant="outline"
                       size="sm"
                       onClick={() => { submitAnswer(team.id, true); setEditingAnswer(p => ({ ...p, [team.id]: false })); }}
-                      className="flex-1 border-green-500/50 text-green-400 hover:bg-green-500/10"
+                      className="flex-1 border-0 bg-white text-green-700 hover:bg-green-50 hover:text-green-800"
                     >
                       <Check className="w-4 h-4 mr-1" /> Verdadeiro
                     </Button>
@@ -134,7 +139,7 @@ const BettingPhase = () => {
                       variant="outline"
                       size="sm"
                       onClick={() => { submitAnswer(team.id, false); setEditingAnswer(p => ({ ...p, [team.id]: false })); }}
-                      className="flex-1 border-red-500/50 text-red-400 hover:bg-red-500/10"
+                      className="flex-1 border-0 bg-white text-red-700 hover:bg-red-50 hover:text-red-800"
                     >
                       <X className="w-4 h-4 mr-1" /> Falso
                     </Button>
@@ -144,6 +149,22 @@ const BettingPhase = () => {
             </div>
           );
         })}
+      </div>
+
+      <div className="flex flex-col items-center gap-2 pt-2">
+        <Button
+          size="lg"
+          onClick={revealResult}
+          disabled={!allReady}
+          className="font-display gap-2 px-10"
+        >
+          <Eye className="w-5 h-5" /> Exibir resposta
+        </Button>
+        <p className="text-xs text-muted-foreground">
+          {allReady
+            ? 'Todas as equipes apostaram e responderam.'
+            : `${readyCount} de ${activeTeams.length} equipes prontas (aposta + resposta).`}
+        </p>
       </div>
     </div>
   );

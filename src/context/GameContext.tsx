@@ -24,6 +24,10 @@ interface GameContextType {
   addTeam: () => void;
   removeTeam: (teamId: number) => void;
   editAnswers: () => void;
+  /** Liga a partida a uma sessão de quiz da turma (ou desliga com null). */
+  setLiveSession: (id: string | null) => void;
+  /** Recria as equipes com estes nomes (mantém pontos iniciais de 100). */
+  loadTeams: (names: string[]) => void;
 }
 
 const GameContext = createContext<GameContextType | null>(null);
@@ -43,6 +47,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     currentTeamIndex: 0,
     currentBets: {},
     currentAnswers: {},
+    liveSessionId: null,
   });
 
   const setStatements = useCallback((statements: Statement[]) => {
@@ -64,38 +69,29 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const placeBet = useCallback((teamId: number, amount: number) => {
     setGame(prev => {
       const newBets = { ...prev.currentBets, [teamId]: amount };
-      const activeTeams = prev.teams.filter(t => t.points > 0);
-      const allComplete = activeTeams.every(
-        t => newBets[t.id] !== undefined &&
-             prev.currentAnswers[t.id] !== undefined &&
-             prev.currentAnswers[t.id] !== null
-      );
-      return {
-        ...prev,
-        currentBets: newBets,
-        phase: allComplete ? 'result' : 'betting',
-      };
+      return { ...prev, currentBets: newBets };
     });
   }, []);
 
   const submitAnswer = useCallback((teamId: number, answer: boolean) => {
     setGame(prev => {
       const newAnswers = { ...prev.currentAnswers, [teamId]: answer };
-      const activeTeams = prev.teams.filter(t => t.points > 0);
-      const allComplete = activeTeams.every(
-        t => prev.currentBets[t.id] !== undefined &&
-             newAnswers[t.id] !== undefined &&
-             newAnswers[t.id] !== null
-      );
-      return {
-        ...prev,
-        currentAnswers: newAnswers,
-        phase: allComplete ? 'result' : 'betting',
-      };
+      return { ...prev, currentAnswers: newAnswers };
     });
   }, []);
 
-  const revealResult = useCallback(() => {}, []);
+  // Só mostra a resposta quando o professor clicar em "Exibir resposta".
+  const revealResult = useCallback(() => {
+    setGame(prev => {
+      const activeTeams = prev.teams.filter(t => t.points > 0);
+      const allComplete = activeTeams.every(
+        t => prev.currentBets[t.id] !== undefined &&
+             prev.currentAnswers[t.id] !== undefined &&
+             prev.currentAnswers[t.id] !== null
+      );
+      return allComplete ? { ...prev, phase: 'result' } : prev;
+    });
+  }, []);
 
   const nextRound = useCallback(() => {
     setGame(prev => {
@@ -139,11 +135,24 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const resetGame = useCallback(() => {
     setGame(prev => ({
       ...prev,
+      liveSessionId: null,
       teams: createDefaultTeams(4),
       currentRound: -1,
       phase: 'setup',
       currentBets: {},
       currentAnswers: {},
+    }));
+  }, []);
+
+  const setLiveSession = useCallback((id: string | null) => {
+    setGame(prev => ({ ...prev, liveSessionId: id }));
+  }, []);
+
+  const loadTeams = useCallback((names: string[]) => {
+    if (names.length < 2) return;
+    setGame(prev => ({
+      ...prev,
+      teams: names.slice(0, 8).map((name, i) => ({ id: i + 1, name: name || getDefaultTeamName(i), points: 100, history: [] })),
     }));
   }, []);
 
@@ -190,7 +199,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     <GameContext.Provider value={{
       game, setStatements, startGame, placeBet, submitAnswer,
       revealResult, nextRound, resetGame, updateTeamName, updateTeamPoints, addTeam, removeTeam,
-      editAnswers,
+      editAnswers, setLiveSession, loadTeams,
     }}>
       {children}
     </GameContext.Provider>
