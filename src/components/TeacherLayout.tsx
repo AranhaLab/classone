@@ -1,21 +1,25 @@
-import { ReactNode, useState } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { ArrowLeftRight, Building2, ClipboardList, GraduationCap, LogOut, QrCode, Settings, Trophy, UserCog, Users } from 'lucide-react';
+import { ArrowLeftRight, Building2, ChevronRight, ChevronsLeft, ClipboardList, Ellipsis, GraduationCap, LogOut, QrCode, Settings, Trophy, UserCog, Users } from 'lucide-react';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import QrFullscreen from '@/components/QrFullscreen';
 import { studentAccessUrl } from '@/lib/studentAuth';
 import { Button } from '@/components/ui/button';
-import ClassOneLogo from '@/components/ClassOneLogo';
+import ClassOneLogo, { ClassOneMark } from '@/components/ClassOneLogo';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
 
+// `mobile: false`: no celular fica no botão "Mais" da barra inferior.
 const NAV = [
-  { to: '/turmas', label: 'Turmas', icon: Users },
-  { to: '/gamificacao', label: 'Gamificação', icon: Trophy },
-  { to: '/atividades', label: 'Atividades', icon: ClipboardList },
-  { to: '/notas', label: 'Notas', icon: GraduationCap },
-  { to: '/alunos', label: 'Alunos', icon: UserCog },
-  { to: '/configuracoes', label: 'Configurações', icon: Settings },
+  { to: '/turmas', label: 'Turmas', icon: Users, mobile: true },
+  { to: '/gamificacao', label: 'Gamificação', short: 'Jogos', icon: Trophy, mobile: true },
+  { to: '/atividades', label: 'Atividades', icon: ClipboardList, mobile: true },
+  { to: '/notas', label: 'Notas', icon: GraduationCap, mobile: true },
+  { to: '/alunos', label: 'Alunos', icon: UserCog, mobile: false },
+  { to: '/configuracoes', label: 'Configurações', icon: Settings, mobile: false },
 ];
+
+const bottomItem = 'flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-[1.35rem] text-[11px] font-medium text-white/70 transition-colors hover:text-white';
 
 interface Props {
   title?: string;
@@ -29,6 +33,9 @@ const TeacherLayout = ({ title, subtitle, actions, children }: Props) => {
   const { user, tenant, tenants, signOut, clearTenant } = useAuth();
   const [accessQr, setAccessQr] = useState(false);
   const firstName = (user?.full_name || '').split(' ')[0];
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [mini, setMini] = useState(() => localStorage.getItem('classone.menuMini') === '1');
+  useEffect(() => { localStorage.setItem('classone.menuMini', mini ? '1' : '0'); }, [mini]);
 
   const handleSignOut = async () => {
     await signOut();
@@ -37,74 +44,114 @@ const TeacherLayout = ({ title, subtitle, actions, children }: Props) => {
 
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     cn(
-      'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors whitespace-nowrap',
+      'flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors whitespace-nowrap',
       isActive ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
     );
 
   return (
     <div className="min-h-screen bg-background bg-grid-pattern lg:flex">
-      {/* Menu lateral (desktop) */}
-      <aside className="hidden lg:flex lg:w-64 shrink-0 flex-col surface-dark border-r border-border sticky top-0 h-screen p-4">
-        <div className="px-2 py-3 mb-6">
-          <ClassOneLogo size="sm" inverted />
-          <p className="mt-4 text-sm">
-            Olá, <span className="font-semibold text-primary">professor(a) {firstName}</span>!
-          </p>
-          {tenant?.name && <p className="text-[11px] text-muted-foreground truncate">{tenant.name}</p>}
+      {/* Menu lateral flutuante (desktop), recolhível */}
+      <aside
+        className={cn(
+          'hidden lg:flex shrink-0 flex-col surface-dark sticky top-4 m-4 mr-0 self-start max-h-[calc(100vh-2rem)] overflow-y-auto overflow-x-hidden rounded-3xl border border-border shadow-[0_16px_40px_-16px_rgb(49_56_65/0.6)] transition-all',
+          mini ? 'w-[76px] items-center px-3 py-4' : 'w-64 p-4',
+        )}
+      >
+        <div className={cn('mb-5', mini ? 'flex justify-center' : 'px-2 pt-1')}>
+          {mini ? <ClassOneMark className="h-10 w-10" /> : <ClassOneLogo size="sm" inverted />}
+          {!mini && (
+            <div className="mt-4 rounded-2xl bg-[#3a4750] p-3">
+              <p className="text-sm">Olá, <span className="font-semibold text-primary">professor(a) {firstName}</span>!</p>
+              {tenant?.name && <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground truncate"><Building2 className="h-3 w-3 shrink-0" /> {tenant.name}</p>}
+            </div>
+          )}
         </div>
-        <nav className="flex flex-col gap-1">
+        <nav className="flex flex-col gap-1" aria-label="Principal">
           {NAV.map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} className={linkClass}>
-              <Icon className="w-4 h-4" /> {label}
+            <NavLink key={to} to={to} title={mini ? label : undefined} className={args => cn(linkClass(args), mini && 'w-11 justify-center px-0')}>
+              <Icon className="w-5 h-5 shrink-0" /> {!mini && label}
             </NavLink>
           ))}
         </nav>
-        <div className="mt-auto space-y-3">
-          <Button variant="outline" className="w-full gap-2 bg-transparent text-xs hover:bg-secondary" onClick={() => setAccessQr(true)}>
-            <QrCode className="w-4 h-4 text-primary" /> QR de acesso do aluno
+        <div className={cn('mt-6 space-y-2', mini && 'flex flex-col items-center')}>
+          <Button variant="outline" title="QR de acesso do aluno" className={cn('gap-2 rounded-xl bg-transparent text-xs hover:bg-secondary', mini ? 'h-11 w-11 p-0' : 'w-full')} onClick={() => setAccessQr(true)}>
+            <QrCode className="w-4 h-4 text-primary" /> {!mini && 'QR de acesso do aluno'}
           </Button>
-          <div className="rounded-lg bg-secondary/60 p-3">
-            <div className="flex items-center gap-2 text-sm font-semibold">
-              <Building2 className="w-4 h-4 text-primary shrink-0" />
-              <span className="truncate">{tenant?.name}</span>
+          {!mini && (
+            <div className="flex items-center gap-3 rounded-2xl bg-[#3a4750] p-3">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary font-bold text-[#313841]">{firstName.charAt(0) || 'P'}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold">{user?.full_name}</span>
+                <span className="block truncate text-[11px] text-muted-foreground">{user?.email}</span>
+              </span>
             </div>
-            <p className="mt-1 text-xs text-muted-foreground truncate">{user?.email ?? user?.ra}</p>
-          </div>
-          <div className="flex gap-1">
+          )}
+          <div className={cn('flex gap-1', mini && 'flex-col')}>
             {tenants.length > 1 && (
-              <Button variant="ghost" size="sm" className="flex-1 gap-1.5 text-xs hover:bg-secondary" onClick={() => { clearTenant(); navigate('/login'); }}>
-                <ArrowLeftRight className="w-3.5 h-3.5" /> Trocar
+              <Button variant="ghost" size="sm" title="Trocar instituição" className="flex-1 gap-1.5 rounded-xl text-xs hover:bg-secondary" onClick={() => { clearTenant(); navigate('/login'); }}>
+                <ArrowLeftRight className="w-3.5 h-3.5" /> {!mini && 'Trocar'}
               </Button>
             )}
-            <Button variant="ghost" size="sm" className="flex-1 gap-1.5 text-xs hover:bg-secondary" onClick={handleSignOut}>
-              <LogOut className="w-3.5 h-3.5" /> Sair
+            <Button variant="ghost" size="sm" title="Sair" className="flex-1 gap-1.5 rounded-xl text-xs hover:bg-secondary" onClick={handleSignOut}>
+              <LogOut className="w-3.5 h-3.5" /> {!mini && 'Sair'}
             </Button>
           </div>
+          <button
+            type="button"
+            onClick={() => setMini(v => !v)}
+            className={cn('flex min-h-9 items-center gap-2 rounded-xl text-xs text-muted-foreground hover:bg-secondary hover:text-foreground', mini ? 'w-11 justify-center' : 'w-full px-3')}
+            aria-label={mini ? 'Expandir menu' : 'Recolher menu'}
+          >
+            <ChevronsLeft className={cn('h-4 w-4 transition-transform', mini && 'rotate-180')} /> {!mini && 'Recolher'}
+          </button>
         </div>
       </aside>
 
-      {/* Barra superior (mobile) */}
-      <header className="lg:hidden sticky top-0 z-30 surface-dark border-b border-border shadow-md">
-        <div className="flex items-center justify-between px-4 py-3">
+      {/* Topo (mobile): logo e saudação */}
+      <header className="lg:hidden px-4 pt-4">
+        <div className="surface-dark flex items-center justify-between rounded-2xl border border-border px-4 py-3 shadow-md">
           <ClassOneLogo size="sm" inverted />
-          <div className="flex gap-1">
-            <Button variant="ghost" size="sm" className="gap-1.5 text-xs hover:bg-secondary" onClick={() => setAccessQr(true)} aria-label="QR de acesso do aluno">
-              <QrCode className="w-4 h-4 text-primary" /> Aluno
-            </Button>
-            <Button variant="ghost" size="sm" className="gap-1.5 text-xs hover:bg-secondary" onClick={handleSignOut}>
-              <LogOut className="w-3.5 h-3.5" /> Sair
-            </Button>
-          </div>
+          <p className="text-xs">Olá, <span className="font-semibold text-primary">{firstName}</span>!</p>
         </div>
-        <p className="px-4 pb-2 text-xs">Olá, <span className="font-semibold text-primary">professor(a) {firstName}</span>!</p>
-        <nav className="flex gap-1 overflow-x-auto px-3 pb-3">
-          {NAV.map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} className={linkClass}>
-              <Icon className="w-4 h-4" /> {label}
+      </header>
+
+      {/* Barra inferior flutuante (mobile) */}
+      <nav aria-label="Principal" className="lg:hidden fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 rounded-[1.75rem] border border-white/10 bg-[#313841] p-1.5 shadow-[0_12px_32px_-12px_rgb(0_0_0/0.55)]">
+        <div className="mx-auto flex max-w-md gap-1">
+          {NAV.filter(n => n.mobile).map(({ to, label, icon: Icon, ...n }) => (
+            <NavLink key={to} to={to} className={({ isActive }) => cn(bottomItem, isActive && '!bg-primary !text-[#313841]')}>
+              <Icon className="h-5 w-5" /> {'short' in n ? (n as any).short : label}
             </NavLink>
           ))}
-        </nav>
-      </header>
+          <button type="button" onClick={() => setMoreOpen(true)} aria-expanded={moreOpen} className={cn(bottomItem, moreOpen && '!bg-primary !text-[#313841]')}>
+            <Ellipsis className="h-5 w-5" /> Mais
+          </button>
+        </div>
+      </nav>
+      <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
+        <SheetContent side="bottom" className="rounded-t-3xl bg-background pb-[max(1.5rem,env(safe-area-inset-bottom))] text-foreground">
+          <SheetHeader><SheetTitle>Mais opções</SheetTitle></SheetHeader>
+          <ul className="mt-4 space-y-2">
+            {NAV.filter(n => !n.mobile).map(({ to, label, icon: Icon }) => (
+              <li key={to}>
+                <NavLink to={to} onClick={() => setMoreOpen(false)} className="flex min-h-14 items-center gap-3 rounded-2xl border border-border px-4 font-medium hover:bg-secondary">
+                  <Icon className="h-5 w-5 text-primary" /> <span className="flex-1">{label}</span> <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                </NavLink>
+              </li>
+            ))}
+            <li>
+              <button type="button" onClick={() => { setMoreOpen(false); setAccessQr(true); }} className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-border px-4 font-medium hover:bg-secondary">
+                <QrCode className="h-5 w-5 text-primary" /> <span className="flex-1 text-left">QR de acesso do aluno</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" onClick={handleSignOut} className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-border px-4 font-medium hover:bg-secondary">
+                <LogOut className="h-5 w-5 text-primary" /> <span className="flex-1 text-left">Sair</span>
+              </button>
+            </li>
+          </ul>
+        </SheetContent>
+      </Sheet>
 
       {accessQr && (
         <QrFullscreen
@@ -115,12 +162,12 @@ const TeacherLayout = ({ title, subtitle, actions, children }: Props) => {
         />
       )}
 
-      <main className="flex-1 min-w-0">
+      <main className="flex-1 min-w-0 pb-28 lg:pb-0">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 py-6 lg:py-10">
           {(title || actions) && (
             <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
               <div className="min-w-0">
-                {title && <h1 className="text-2xl md:text-3xl font-bold tracking-tight">{title}</h1>}
+                {title && <h1 className="text-2xl md:text-3xl font-bold tracking-tight"><span className="mr-2 inline-block h-6 w-1.5 rounded-full bg-primary align-[-2px]" />{title}</h1>}
                 {subtitle && <div className="mt-1 text-sm text-muted-foreground">{subtitle}</div>}
               </div>
               {actions && <div className="flex flex-wrap gap-2">{actions}</div>}

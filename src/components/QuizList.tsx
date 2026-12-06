@@ -98,19 +98,6 @@ const QuizList = ({ classId, classes = [] }: Props) => {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-3 text-center">
-        {[
-          { label: 'Por equipe', value: '🏆' },
-          { label: 'Individual', value: '📱' },
-          { label: 'Vira nota', value: '📊' },
-        ].map(f => (
-          <div key={f.label} className="rounded-lg border border-border bg-card p-3">
-            <span className="text-2xl">{f.value}</span>
-            <p className="text-xs text-muted-foreground mt-1 font-display">{f.label}</p>
-          </div>
-        ))}
-      </div>
-
       {(localGame || openShown.length > 0) && (
         <div className="space-y-2">
           {localGame && (

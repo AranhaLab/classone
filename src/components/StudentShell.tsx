@@ -11,8 +11,8 @@ const StudentShell = ({ children }: { children: ReactNode }) => {
 
   return (
     <div className="min-h-screen bg-background bg-grid-pattern">
-      <header className="sticky top-0 z-30 surface-dark border-b border-border shadow-md">
-        <div className="max-w-5xl mx-auto flex items-center justify-between px-4 py-3">
+      <header className="sticky top-0 z-30 px-3 pt-3">
+        <div className="surface-dark max-w-5xl mx-auto flex items-center justify-between rounded-2xl border border-border px-4 py-3 shadow-[0_12px_32px_-12px_rgb(0_0_0/0.45)]">
           <Link to="/aluno"><ClassOneLogo size="sm" inverted /></Link>
           <div className="flex items-center gap-1">
           <Button asChild variant="ghost" size="sm" className="gap-1.5 text-xs hover:bg-secondary">
