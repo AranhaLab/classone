@@ -14,9 +14,10 @@ import { Progress } from '@/components/ui/progress';
 import { useToast } from '@/hooks/use-toast';
 import { formatGrade, gradeTone } from '@/lib/grades';
 import {
-  QuizAnswer, QuizPlayer, QuizSession, fetchQuizAnswers, fetchQuizPlayers, fetchQuizSession,
+  QuizAnswer, QuizPlayer, QuizSession, SpeedRankRow, fetchQuizAnswers, fetchQuizLeaderboard, fetchQuizPlayers, fetchQuizSession,
   quizControl, quizJoinUrl, updateQuizSession, usePolling,
 } from '@/lib/liveQuizService';
+import SpeedRanking, { SpeedRules } from '@/components/SpeedRanking';
 
 /** Telão do professor no quiz individual: pergunta na tela, alunos respondem no celular. */
 const LiveQuizHostPage = () => {
@@ -26,6 +27,7 @@ const LiveQuizHostPage = () => {
   const [session, setSession] = useState<QuizSession | null>(null);
   const [players, setPlayers] = useState<QuizPlayer[]>([]);
   const [answers, setAnswers] = useState<QuizAnswer[]>([]);
+  const [board, setBoard] = useState<SpeedRankRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [projecting, setProjecting] = useState(false);
@@ -33,10 +35,14 @@ const LiveQuizHostPage = () => {
 
   usePolling(async () => {
     try {
-      const [s, p, a] = await Promise.all([fetchQuizSession(sessionId), fetchQuizPlayers(sessionId), fetchQuizAnswers(sessionId)]);
+      const [s, p, a, b] = await Promise.all([
+        fetchQuizSession(sessionId), fetchQuizPlayers(sessionId), fetchQuizAnswers(sessionId),
+        fetchQuizLeaderboard(sessionId).catch(() => null),
+      ]);
       setSession(s);
       setPlayers(p);
       setAnswers(a);
+      if (b) setBoard(b);
     } catch {
       setError('Quiz não encontrado.');
     }
@@ -66,10 +72,14 @@ const LiveQuizHostPage = () => {
     }
   };
 
-  // Tempo esgotado: revela sozinho
+  // Quantos dos jogadores (quem entrou na partida) já responderam a pergunta atual
+  const answeredNow = session ? answers.filter(a => a.round === session.current_round).length : 0;
+  const everyoneAnswered = players.length > 0 && answeredNow >= players.length;
+
+  // Tempo esgotado ou todos os jogadores responderam: revela sozinho
   useEffect(() => {
-    if (session?.status === 'running' && session.round_state === 'question' && secondsLeft === 0 && !busy) act('reveal');
-  }, [secondsLeft, session?.status, session?.round_state]);
+    if (session?.status === 'running' && session.round_state === 'question' && (secondsLeft === 0 || everyoneAnswered) && !busy) act('reveal');
+  }, [secondsLeft, everyoneAnswered, session?.status, session?.round_state]);
 
   if (error && !session) return <EmptyState icon={Users} title="Quiz indisponível" description={error} />;
   if (!session) return <div className="flex min-h-screen items-center justify-center"><Loader2 className="w-7 h-7 text-primary animate-spin" /></div>;
@@ -81,16 +91,6 @@ const LiveQuizHostPage = () => {
   const isLast = round >= total - 1;
   const backTo = `/turmas/${session.class_id}?aba=gamificacao`;
   const url = quizJoinUrl(session.join_code);
-
-  // Placar: acertos nas rodadas já reveladas
-  const revealedUpTo = session.status === 'finished' ? total - 1 : session.round_state === 'revealed' ? round : round - 1;
-  const ranking = players
-    .map(p => {
-      const mine = answers.filter(a => a.user_id === p.user_id && a.round <= revealedUpTo);
-      const correct = mine.filter(a => a.answer === session.statements[a.round]?.isTrue).length;
-      return { ...p, correct };
-    })
-    .sort((a, b) => b.correct - a.correct || a.display_name.localeCompare(b.display_name, 'pt-BR'));
 
   const setSetting = async (patch: { round_seconds?: number; max_score?: number }) => {
     setSession({ ...session, ...patch });
@@ -128,10 +128,14 @@ const LiveQuizHostPage = () => {
               </Button>
             </div>
             <div className="space-y-4">
+              <SpeedRules />
               <div className="rounded-2xl border border-border bg-card p-5">
                 <h2 className="mb-3 flex items-center gap-2 font-display font-bold">
-                  <Users className="w-5 h-5 text-primary" /> {players.length} aluno{players.length === 1 ? '' : 's'} conectado{players.length === 1 ? '' : 's'}
+                  <Users className="w-5 h-5 text-primary" /> {players.length} aluno{players.length === 1 ? '' : 's'} pronto{players.length === 1 ? '' : 's'} para jogar
                 </h2>
+                <p className="mb-3 text-xs text-muted-foreground">
+                  Só quem entrou pelo QR Code ou pelo código joga. A partida não espera quem não entrou: a pergunta é revelada quando todos estes responderem (ou o tempo acabar).
+                </p>
                 <div className="flex flex-wrap gap-2">
                   {players.map(p => (
                     <span key={p.user_id} className="rounded-full bg-secondary px-3 py-1 text-sm">{p.display_name}</span>
@@ -153,7 +157,7 @@ const LiveQuizHostPage = () => {
                     className="w-24 bg-background" />
                 </div>
                 <p className="flex-1 min-w-[12rem] text-xs text-muted-foreground">
-                  {total} pergunta{total === 1 ? '' : 's'}. Nota = acertos ÷ perguntas × nota máxima.
+                  {total} pergunta{total === 1 ? '' : 's'}. Nota = acertos ÷ perguntas × nota máxima. O ranking também conta a velocidade.
                 </p>
                 <Button size="lg" className="gap-2" onClick={() => act('start')} disabled={busy || players.length === 0 || total === 0}>
                   <Play className="w-4 h-4" /> Começar
@@ -165,13 +169,26 @@ const LiveQuizHostPage = () => {
 
         {/* ---------- Rodada ---------- */}
         {session.status === 'running' && statement && (
-          <div className="space-y-5">
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="space-y-5 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span className="rounded-full bg-secondary px-3 py-1 font-display text-sm">Pergunta {round + 1} de {total}</span>
               <span className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Users className="w-4 h-4" /> {roundAnswers.length}/{players.length} responderam
+                <Users className="w-4 h-4" /> {roundAnswers.length}/{players.length} jogadores responderam
               </span>
             </div>
+            {session.round_state === 'question' && (
+              <div className="flex flex-wrap gap-1.5">
+                {players.map(p => {
+                  const done = roundAnswers.some(a => a.user_id === p.user_id);
+                  return (
+                    <span key={p.user_id} className={`rounded-full px-2.5 py-0.5 text-xs ${done ? 'bg-success text-white' : 'bg-secondary text-muted-foreground'}`}>
+                      {done && <Check className="mr-1 inline w-3 h-3" />}{p.display_name.split(' ')[0]}
+                    </span>
+                  );
+                })}
+              </div>
+            )}
 
             {session.round_state === 'question' ? (
               <>
@@ -226,7 +243,11 @@ const LiveQuizHostPage = () => {
               </>
             )}
 
-            <Ranking rows={ranking} total={revealedUpTo + 1} />
+          </div>
+            <div className="lg:sticky lg:top-4 self-start space-y-4">
+              <SpeedRanking rows={board} />
+              <SpeedRules compact />
+            </div>
           </div>
         )}
 
@@ -238,7 +259,7 @@ const LiveQuizHostPage = () => {
               <p className="font-display text-2xl font-bold">Quiz encerrado</p>
               <p className="text-sm text-muted-foreground">As notas já estão no quadro de notas da turma, no XP e no ranking.</p>
             </div>
-            <Ranking rows={ranking} total={total} maxScore={session.max_score} showGrade />
+            <SpeedRanking rows={board} total={total} maxScore={session.max_score} showGrade />
             <div className="flex justify-center">
               <Button onClick={() => navigate(backTo)} className="gap-2"><ArrowLeft className="w-4 h-4" /> Voltar para a turma</Button>
             </div>
@@ -252,30 +273,5 @@ const LiveQuizHostPage = () => {
     </div>
   );
 };
-
-const Ranking = ({ rows, total, maxScore, showGrade }: {
-  rows: (QuizPlayer & { correct: number })[];
-  total: number;
-  maxScore?: number;
-  showGrade?: boolean;
-}) => (
-  <section className="rounded-2xl border border-border bg-card p-5">
-    <h2 className="mb-3 flex items-center gap-2 font-display font-bold"><Trophy className="w-5 h-5 text-primary" /> Placar</h2>
-    <ol className="grid gap-1.5 sm:grid-cols-2">
-      {rows.map((r, i) => {
-        const grade = showGrade && maxScore && total ? (r.correct / total) * maxScore : null;
-        return (
-          <li key={r.user_id} className="flex items-center gap-3 rounded-lg bg-secondary/50 px-3 py-2 text-sm">
-            <span className="w-6 text-center font-display">{['🥇', '🥈', '🥉'][i] && r.correct > 0 ? ['🥇', '🥈', '🥉'][i] : i + 1}</span>
-            <span className="flex-1 truncate">{r.display_name}</span>
-            <span className="font-display text-primary">{r.correct}/{Math.max(0, total)}</span>
-            {grade !== null && <span className={`w-10 text-right font-display font-bold ${gradeTone(grade)}`}>{formatGrade(grade)}</span>}
-          </li>
-        );
-      })}
-      {rows.length === 0 && <li className="text-sm text-muted-foreground">Ninguém participou.</li>}
-    </ol>
-  </section>
-);
 
 export default LiveQuizHostPage;

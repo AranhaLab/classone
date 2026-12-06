@@ -14,8 +14,7 @@ import { useToast } from '@/hooks/use-toast';
 import { ClassStudent, fetchClassStudents } from '@/lib/classService';
 import {
   QuizPlayer, QuizSession, addQuizPlayer, fetchQuizPlayers, fetchQuizSession, quizControl, quizJoinUrl,
-  removeQuizPlayer, updateQuizPlayer, updateQuizSession, usePolling,
-} from '@/lib/liveQuizService';
+  removeQuizPlayer, updateQuizPlayer, updateQuizSession, usePolling, teamJoinCode } from '@/lib/liveQuizService';
 import { getTeamStyle } from '@/lib/teamStyles';
 
 /**
@@ -137,6 +136,9 @@ const TeamLobbyPage = () => {
           <div>
             <p className="text-sm text-muted-foreground">Quiz por equipe · sala de espera</p>
             <h1 className="font-display text-2xl md:text-3xl font-bold">{session.title}</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              1. Cada equipe lê o próprio QR Code (ou digita o código da equipe em /entrar). 2. Confira os alunos. 3. Clique em <strong>Começar partida</strong>.
+            </p>
             <p className="text-sm text-muted-foreground">
               Cada equipe tem seu QR Code. O aluno escaneia, entra com RA e senha e cai na equipe certa.
             </p>
@@ -210,9 +212,14 @@ const TeamLobbyPage = () => {
                     <QRCodeSVG value={quizJoinUrl(session.join_code, team.idx)} size={64} level="M" />
                   </button>
                 </div>
-                <button onClick={() => setProjecting(team.idx)} className="mt-1 inline-flex items-center gap-1 self-end text-[11px] opacity-80 hover:opacity-100">
-                  <Maximize2 className="w-3 h-3" /> projetar
-                </button>
+                <div className="mt-1 flex items-center justify-between gap-2">
+                  <span className="rounded bg-white/90 px-2 py-0.5 font-mono text-sm font-bold tracking-wider text-[#313841]" title="Código da equipe">
+                    {teamJoinCode(session.join_code, team.idx)}
+                  </span>
+                  <button onClick={() => setProjecting(team.idx)} className="inline-flex items-center gap-1 text-[11px] opacity-80 hover:opacity-100">
+                    <Maximize2 className="w-3 h-3" /> projetar
+                  </button>
+                </div>
 
                 <ul className="mt-3 flex-1 space-y-1.5">
                   {members.map(p => (
@@ -270,7 +277,7 @@ const TeamLobbyPage = () => {
       {projected && (
         <QrFullscreen
           url={quizJoinUrl(session.join_code, projected.idx)}
-          code={session.join_code}
+          code={teamJoinCode(session.join_code, projected.idx)}
           title={projected.name}
           subtitle={`Escaneie para entrar na equipe · ${session.title}`}
           tone={getTeamStyle(projected.idx).card}

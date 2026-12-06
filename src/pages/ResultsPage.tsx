@@ -14,8 +14,8 @@ const ResultsPage = () => {
   const { game, resetGame } = useGame();
 
   useEffect(() => {
-    if (game.phase !== 'finished') navigate('/gamificacao');
-  }, [game.phase, navigate]);
+    if (game.phase !== 'finished') navigate(game.editing ? '/game' : '/gamificacao');
+  }, [game.phase, game.editing, navigate]);
 
   // Partida ligada à turma: lança as notas uma vez (a RPC é idempotente)
   const [grades, setGrades] = useState<TeamGradeRow[] | null>(null);

@@ -27,6 +27,7 @@ const StudentAuthForm = ({ initialMode = 'signup', header, onAuthenticated }: Pr
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -123,16 +124,26 @@ const StudentAuthForm = ({ initialMode = 'signup', header, onAuthenticated }: Pr
       {signup && (
         <div className="space-y-2">
           <Label htmlFor="st-confirm">Confirmar senha</Label>
-          <Input
-            id="st-confirm"
-            type={showPassword ? 'text' : 'password'}
-            autoComplete="new-password"
-            value={confirm}
-            onChange={e => setConfirm(e.target.value)}
-            placeholder="Repita a senha"
-            aria-invalid={mismatch}
-            className={`h-11 bg-background ${mismatch ? 'border-danger' : ''}`}
-          />
+          <div className="relative">
+            <Input
+              id="st-confirm"
+              type={showConfirm ? 'text' : 'password'}
+              autoComplete="new-password"
+              value={confirm}
+              onChange={e => setConfirm(e.target.value)}
+              placeholder="Repita a senha"
+              aria-invalid={mismatch}
+              className={`h-11 bg-background pr-11 ${mismatch ? 'border-danger' : ''}`}
+            />
+            <button
+              type="button"
+              onClick={() => setShowConfirm(v => !v)}
+              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground hover:text-foreground"
+              aria-label={showConfirm ? 'Ocultar confirmação da senha' : 'Mostrar confirmação da senha'}
+            >
+              {showConfirm ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+          </div>
           {mismatch && <p className="text-xs text-danger">As senhas não conferem.</p>}
         </div>
       )}

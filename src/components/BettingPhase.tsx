@@ -2,18 +2,23 @@ import { useState } from 'react';
 import { useGame } from '@/context/GameContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Coins, Check, X, Pencil, Eye } from 'lucide-react';
+import { Coins, Check, X, Pencil, Eye, Undo2, History } from 'lucide-react';
 import { getTeamStyle } from '@/lib/teamStyles';
 import StatementFullscreenModal from './StatementFullscreenModal';
 
 const BettingPhase = () => {
-  const { game, placeBet, submitAnswer, revealResult } = useGame();
+  const { game, placeBet, submitAnswer, revealResult, editRound, cancelEditRound } = useGame();
   const activeTeams = game.teams.filter(t => t.points > 0);
   const readyCount = activeTeams.filter(
     t => game.currentBets[t.id] !== undefined && game.currentAnswers[t.id] !== undefined && game.currentAnswers[t.id] !== null,
   ).length;
   const allReady = activeTeams.length > 0 && readyCount === activeTeams.length;
-  const [bets, setBets] = useState<Record<number, string>>({});
+  const [bets, setBets] = useState<Record<number, string>>(
+    () => Object.fromEntries(Object.entries(game.currentBets).map(([k, v]) => [k, String(v)])),
+  );
+  const [editingBet, setEditingBet] = useState<Record<number, boolean>>({});
+  const played = game.teams[0]?.history.length || 0;
+  const canGoBack = game.currentRound > 0 && game.currentRound - 1 < played;
   const [editingAnswer, setEditingAnswer] = useState<Record<number, boolean>>({});
 
   const handleBet = (teamId: number) => {
@@ -21,11 +26,20 @@ const BettingPhase = () => {
     const team = game.teams.find(t => t.id === teamId)!;
     if (amount >= 1 && amount <= team.points) {
       placeBet(teamId, amount);
+      setEditingBet(p => ({ ...p, [teamId]: false }));
     }
   };
 
   return (
     <div className="space-y-4">
+      {game.editing && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border-2 border-primary bg-primary/10 px-4 py-3 text-sm">
+          <span className="flex items-center gap-2 font-medium">
+            <History className="w-4 h-4 text-primary" /> Corrigindo a rodada {game.currentRound + 1}. Ajuste a aposta e a resposta e exiba a resposta para salvar.
+          </span>
+          <Button size="sm" variant="outline" onClick={cancelEditRound}>Cancelar correção</Button>
+        </div>
+      )}
       <StatementFullscreenModal
         statement={game.statements[game.currentRound]}
         roundNumber={game.currentRound + 1}
@@ -79,12 +93,25 @@ const BettingPhase = () => {
               {/* Aposta */}
               <div>
                 <p className="text-[10px] uppercase tracking-wider opacity-75 font-display mb-1">Aposta</p>
-                {hasBet ? (
-                  <div className="flex items-center gap-2">
-                    <Coins className={`w-4 h-4`} />
-                    <span className={`font-display font-bold`}>
-                      {game.currentBets[team.id]} pontos
+                {hasBet && !editingBet[team.id] ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2">
+                      <Coins className={`w-4 h-4`} />
+                      <span className={`font-display font-bold`}>
+                        {game.currentBets[team.id]} pontos
+                      </span>
                     </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setBets(p => ({ ...p, [team.id]: String(game.currentBets[team.id]) }));
+                        setEditingBet(p => ({ ...p, [team.id]: true }));
+                      }}
+                      className="h-7 px-2 text-xs hover:bg-white/20 hover:text-current"
+                    >
+                      <Pencil className="w-3 h-3 mr-1" /> Editar
+                    </Button>
                   </div>
                 ) : (
                   <div className="flex gap-2">
@@ -95,10 +122,11 @@ const BettingPhase = () => {
                       placeholder={`1 - ${team.points}`}
                       value={bets[team.id] || ''}
                       onChange={e => setBets(prev => ({ ...prev, [team.id]: e.target.value }))}
+                      onKeyDown={e => { if (e.key === 'Enter') handleBet(team.id); }}
                       className="h-9 border-0 bg-white text-[#313841] placeholder:text-[#3a4750]/60"
                     />
                     <Button size="sm" onClick={() => handleBet(team.id)} className="shrink-0 bg-[#313841] text-white hover:bg-[#3a4750]">
-                      Apostar
+                      {hasBet ? 'Salvar' : 'Apostar'}
                     </Button>
                   </div>
                 )}
@@ -160,6 +188,11 @@ const BettingPhase = () => {
         >
           <Eye className="w-5 h-5" /> Exibir resposta
         </Button>
+        {canGoBack && (
+          <Button variant="ghost" size="sm" className="gap-1 text-muted-foreground" onClick={() => editRound(game.currentRound - 1)}>
+            <Undo2 className="w-4 h-4" /> Voltar e corrigir a rodada {game.currentRound}
+          </Button>
+        )}
         <p className="text-xs text-muted-foreground">
           {allReady
             ? 'Todas as equipes apostaram e responderam.'

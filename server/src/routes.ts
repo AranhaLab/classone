@@ -128,6 +128,7 @@ const RPCS: Record<string, { args: string[]; kind: RpcKind; casts?: Record<strin
   quiz_state: { args: ['_session_id'], kind: 'value' },
   quiz_answer: { args: ['_session_id', '_answer'], kind: 'value' },
   quiz_control: { args: ['_session_id', '_action'], kind: 'row' },
+  quiz_leaderboard: { args: ['_session_id'], kind: 'value' },
   finish_team_quiz: { args: ['_session_id', '_results'], kind: 'value', casts: { _results: 'jsonb' } },
 };
 

@@ -94,9 +94,19 @@ const normalizeSession = (s: any): QuizSession => ({
   teams: s.teams || [],
 });
 
-/** URL que o aluno abre pelo QR Code. Equipe opcional (QR por equipe). */
+/** Código de uma equipe: código da partida + número da equipe (ex.: ABC123-2). */
+export const teamJoinCode = (code: string, teamIdx: number) => `${code}-${teamIdx + 1}`;
+
+/** URL que o aluno abre pelo QR Code. Com equipe, cada equipe tem QR e código próprios. */
 export const quizJoinUrl = (code: string, teamIdx?: number) =>
-  `${window.location.origin}/q/${code}${teamIdx !== undefined ? `?equipe=${teamIdx + 1}` : ''}`;
+  `${window.location.origin}/q/${teamIdx !== undefined ? teamJoinCode(code, teamIdx) : code}`;
+
+/** Separa "ABC123-2" em código da partida e equipe (índice 0). */
+export function parseQuizCode(value: string): { code: string; teamIdx: number | null } {
+  const m = value.trim().toUpperCase().match(/^([A-Z0-9]{6})(?:-(\d))?$/);
+  if (!m) return { code: value.trim().toUpperCase(), teamIdx: null };
+  return { code: m[1], teamIdx: m[2] ? Number(m[2]) - 1 : null };
+}
 
 export async function createQuizSession(input: {
   tenant_id: string;
@@ -169,6 +179,32 @@ export async function finishTeamQuiz(
     max_score: r.max_score === null ? null : Number(r.max_score),
   }));
 }
+
+// ---------- Ranking por velocidade (quiz individual) ----------
+export interface SpeedRankRow {
+  user_id: string;
+  display_name: string;
+  ra: string | null;
+  points: number;
+  correct: number;
+  answered: number;
+  avg_ms: number | null;
+  last_ms: number | null;
+}
+
+/** Pontos por pergunta para quem acerta, do mais rápido ao mais lento (depois do 5º: 0,5). */
+export const SPEED_POINTS = [10, 7, 4, 2, 1];
+export const SPEED_POINTS_REST = 0.5;
+
+export async function fetchQuizLeaderboard(sessionId: string): Promise<SpeedRankRow[]> {
+  const data = await api.rpc<any[]>('quiz_leaderboard', { _session_id: sessionId });
+  return (data || []).map(r => ({ ...r, points: Number(r.points) }));
+}
+
+export const formatMs = (ms: number | null | undefined) =>
+  ms === null || ms === undefined ? '—' : `${(ms / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}s`;
+
+export const formatPoints = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 
 // ---------- Aluno ----------
 export async function getQuizByCode(code: string): Promise<QuizPreview | null> {

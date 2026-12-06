@@ -1,6 +1,20 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
-import { GameState, Statement, Team } from '@/types/game';
+import { GameState, Statement, Team, TeamRound } from '@/types/game';
 import { getDefaultTeamName } from '@/lib/teamStyles';
+
+/** Recalcula pontos e acertos do histórico a partir dos pontos iniciais. */
+function replay(teams: Team[], statements: Statement[], startPoints: Record<number, number>): Team[] {
+  return teams.map(team => {
+    let points = startPoints[team.id] ?? 100;
+    const history = team.history.map((h, i) => {
+      const statement = statements[i];
+      const correct = h.answer === statement?.isTrue;
+      points = Math.max(0, points + (correct ? h.bet : -h.bet));
+      return { ...h, correct, pointsAfter: points };
+    });
+    return { ...team, points, history };
+  });
+}
 
 const createDefaultTeams = (count: number): Team[] =>
   Array.from({ length: count }, (_, i) => ({
@@ -24,6 +38,10 @@ interface GameContextType {
   addTeam: () => void;
   removeTeam: (teamId: number) => void;
   editAnswers: () => void;
+  /** Volta para uma rodada já jogada para corrigir aposta e resposta. */
+  editRound: (round: number) => void;
+  /** Desiste da correção e volta para onde a partida estava. */
+  cancelEditRound: () => void;
   /** Liga a partida a uma sessão de quiz da turma (ou desliga com null). */
   setLiveSession: (id: string | null) => void;
   /** Recria as equipes com estes nomes (mantém pontos iniciais de 100). */
@@ -63,6 +81,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       currentBets: {},
       currentAnswers: {},
       teams: prev.teams.map(t => ({ ...t, history: [] })),
+      startPoints: Object.fromEntries(prev.teams.map(t => [t.id, t.points])),
+      editing: null,
     }));
   }, []);
 
@@ -95,6 +115,32 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const nextRound = useCallback(() => {
     setGame(prev => {
+      // Terminou de corrigir uma rodada antiga: grava e recalcula tudo, depois volta.
+      if (prev.editing) {
+        const ed = prev.editing;
+        const r = prev.currentRound;
+        const statement = prev.statements[r];
+        const merged = prev.teams.map(team => {
+          const full = ed.fullHistory[team.id] || [];
+          const bet = prev.currentBets[team.id] || 0;
+          const answer = prev.currentAnswers[team.id] ?? full[r]?.answer ?? false;
+          const entry: TeamRound = { statementId: statement.id, bet, answer, correct: false, pointsAfter: 0 };
+          return { ...team, history: [...full.slice(0, r), entry, ...full.slice(r + 1)] };
+        });
+        const teams = replay(merged, prev.statements, prev.startPoints || {});
+        const stillPlaying = teams.filter(t => t.points > 0).length > 1;
+        const finished = ed.resumePhase === 'finished' || ed.resumeRound >= prev.statements.length || !stillPlaying;
+        return {
+          ...prev,
+          teams,
+          editing: null,
+          currentRound: ed.resumeRound,
+          phase: finished ? 'finished' : ed.resumePhase === 'result' ? 'betting' : ed.resumePhase,
+          currentBets: ed.resumeBets,
+          currentAnswers: ed.resumeAnswers,
+        };
+      }
+
       const statement = prev.statements[prev.currentRound];
       const updatedTeams = prev.teams.map(team => {
         const bet = prev.currentBets[team.id] || 0;
@@ -132,6 +178,47 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   }, []);
 
+  const editRound = useCallback((round: number) => {
+    setGame(prev => {
+      const played = prev.teams[0]?.history.length || 0;
+      if (round < 0 || round >= played) return prev;
+      // Se já estava corrigindo, parte do estado original.
+      const base = prev.editing
+        ? { round: prev.editing.resumeRound, phase: prev.editing.resumePhase, bets: prev.editing.resumeBets, answers: prev.editing.resumeAnswers, full: prev.editing.fullHistory }
+        : { round: prev.currentRound, phase: prev.phase, bets: prev.currentBets, answers: prev.currentAnswers, full: Object.fromEntries(prev.teams.map(t => [t.id, t.history])) };
+      // Equipes com os pontos de antes da rodada escolhida.
+      const truncated = replay(
+        prev.teams.map(t => ({ ...t, history: (base.full[t.id] || []).slice(0, round) })),
+        prev.statements,
+        prev.startPoints || {},
+      );
+      const bets: Record<number, number> = {};
+      const answers: Record<number, boolean | null> = {};
+      prev.teams.forEach(t => {
+        const h = (base.full[t.id] || [])[round];
+        if (h) { bets[t.id] = h.bet; answers[t.id] = h.answer; }
+      });
+      return {
+        ...prev,
+        teams: truncated,
+        currentRound: round,
+        phase: 'betting',
+        currentBets: bets,
+        currentAnswers: answers,
+        editing: { resumeRound: base.round, resumePhase: base.phase, resumeBets: base.bets, resumeAnswers: base.answers, fullHistory: base.full },
+      };
+    });
+  }, []);
+
+  const cancelEditRound = useCallback(() => {
+    setGame(prev => {
+      if (!prev.editing) return prev;
+      const ed = prev.editing;
+      const teams = replay(prev.teams.map(t => ({ ...t, history: ed.fullHistory[t.id] || [] })), prev.statements, prev.startPoints || {});
+      return { ...prev, teams, editing: null, currentRound: ed.resumeRound, phase: ed.resumePhase, currentBets: ed.resumeBets, currentAnswers: ed.resumeAnswers };
+    });
+  }, []);
+
   const resetGame = useCallback(() => {
     setGame(prev => ({
       ...prev,
@@ -141,6 +228,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       phase: 'setup',
       currentBets: {},
       currentAnswers: {},
+      editing: null,
     }));
   }, []);
 
@@ -199,7 +287,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     <GameContext.Provider value={{
       game, setStatements, startGame, placeBet, submitAnswer,
       revealResult, nextRound, resetGame, updateTeamName, updateTeamPoints, addTeam, removeTeam,
-      editAnswers, setLiveSession, loadTeams,
+      editAnswers, editRound, cancelEditRound, setLiveSession, loadTeams,
     }}>
       {children}
     </GameContext.Provider>

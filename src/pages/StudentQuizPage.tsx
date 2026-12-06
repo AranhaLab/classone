@@ -7,8 +7,8 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
 import { formatGrade, gradeTone } from '@/lib/grades';
 import {
-  QuizPreview, StudentQuizState, getQuizByCode, getQuizState, joinQuizSession, quizErrorMessage, sendQuizAnswer, usePolling,
-} from '@/lib/liveQuizService';
+  QuizPreview, StudentQuizState, getQuizByCode, getQuizState, joinQuizSession, quizErrorMessage, sendQuizAnswer, usePolling, parseQuizCode, fetchQuizLeaderboard, SpeedRankRow } from '@/lib/liveQuizService';
+import SpeedRanking, { SpeedRules } from '@/components/SpeedRanking';
 import { getTeamStyle } from '@/lib/teamStyles';
 
 /**
@@ -17,9 +17,12 @@ import { getTeamStyle } from '@/lib/teamStyles';
  * Individual: só os botões de resposta; a pergunta aparece no telão do professor.
  */
 const StudentQuizView = () => {
-  const { code = '' } = useParams();
+  const { code: rawCode = '' } = useParams();
   const [search] = useSearchParams();
-  const teamParam = search.get('equipe');
+  // Código da equipe (ABC123-2) ou link antigo com ?equipe=2
+  const parsed = parseQuizCode(rawCode);
+  const code = parsed.code;
+  const teamParam = parsed.teamIdx !== null ? String(parsed.teamIdx + 1) : search.get('equipe');
   const { session: auth, role, loading: authLoading, signOut } = useAuth();
 
   const [preview, setPreview] = useState<QuizPreview | null | undefined>(undefined);
@@ -30,6 +33,8 @@ const StudentQuizView = () => {
   const [sending, setSending] = useState(false);
   const [localLeft, setLocalLeft] = useState(0);
   const tried = useRef(false);
+  const [board, setBoard] = useState<SpeedRankRow[]>([]);
+  const boardKey = useRef('');
 
   useEffect(() => {
     getQuizByCode(code).then(setPreview).catch(() => setPreview(null));
@@ -66,6 +71,12 @@ const StudentQuizView = () => {
     const s = await getQuizState(sessionId);
     setState(s);
     setLocalLeft(s.seconds_left);
+    // Ranking (individual): atualiza quando uma pergunta é revelada ou o quiz termina.
+    const key = `${s.status}:${s.current_round}:${s.round_state}`;
+    if (s.mode === 'individual' && key !== boardKey.current && (s.round_state === 'revealed' || s.status === 'finished')) {
+      boardKey.current = key;
+      fetchQuizLeaderboard(sessionId).then(setBoard).catch(() => {});
+    }
   }, 1500, Boolean(sessionId));
 
   // Cronômetro local entre uma atualização e outra
@@ -194,18 +205,24 @@ const StudentQuizView = () => {
 
   // ---------- Individual ----------
   if (state.status === 'lobby') {
-    return shell(card(
+    return shell(<div className="space-y-4">{card(
       <div className="flex flex-col items-center gap-3 py-4 text-center">
         <CheckCircle2 className="w-12 h-12 text-success" />
         <p className="font-display text-xl font-bold">Você está dentro!</p>
         <p className="text-sm text-muted-foreground">{state.title} · aguarde o professor começar.</p>
         <Loader2 className="w-5 h-5 animate-spin text-primary" />
       </div>,
-    ));
+    )}<SpeedRules /></div>, true);
   }
 
   if (state.status === 'finished') {
-    return shell(card(resultBlock || <p className="text-center text-sm">Quiz encerrado. Lançando notas…</p>));
+    return shell(
+      <div className="space-y-4">
+        {card(resultBlock || <p className="text-center text-sm">Quiz encerrado. Lançando notas…</p>)}
+        <SpeedRanking rows={board} highlight={auth?.user.id} />
+      </div>,
+      true,
+    );
   }
 
   const timeUp = localLeft <= 0;
@@ -229,6 +246,9 @@ const StudentQuizView = () => {
           {state.reveal!.justification && <p className="mt-3 text-sm italic opacity-90">{state.reveal!.justification}</p>}
           <p className="mt-4 text-xs opacity-80">Aguarde a próxima pergunta…</p>
         </div>
+      ) : null}
+      {revealed ? (
+        <SpeedRanking rows={board} highlight={auth?.user.id} />
       ) : (
         <>
           <div className={`rounded-2xl p-4 text-center shadow ${localLeft <= 10 ? 'bg-red-600 text-white' : 'bg-card'}`}>
@@ -241,7 +261,7 @@ const StudentQuizView = () => {
               return (
                 <button
                   key={String(v)}
-                  disabled={sending || timeUp}
+                  disabled={sending || timeUp || state.my_answer !== null}
                   onClick={() => answer(v)}
                   aria-pressed={selected}
                   className={`flex h-24 items-center justify-center gap-3 rounded-2xl font-display text-2xl font-extrabold text-white shadow-lg transition-transform active:scale-95 disabled:opacity-60 ${
@@ -255,7 +275,7 @@ const StudentQuizView = () => {
             })}
           </div>
           <p className="text-center text-xs text-muted-foreground">
-            {state.my_answer !== null ? 'Resposta enviada. Dá para trocar até o tempo acabar.' : 'Escolha sua resposta.'}
+            {state.my_answer !== null ? 'Resposta enviada! Aguarde a revelação.' : 'Escolha rápido: quem acerta mais rápido ganha mais pontos no ranking.'}
           </p>
           {error && <p className="text-center text-sm text-danger">{error}</p>}
         </>

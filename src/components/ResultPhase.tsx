@@ -87,7 +87,7 @@ const ResultPhase = () => {
           <Pencil className="w-4 h-4" /> Editar Respostas
         </Button>
         <Button onClick={nextRound} size="lg" className="font-display gap-2">
-          {isLast ? 'Ver Resultado Final' : 'Próxima Rodada'}
+          {game.editing ? 'Salvar correção' : isLast ? 'Ver Resultado Final' : 'Próxima Rodada'}
           <ArrowRight className="w-4 h-4" />
         </Button>
       </div>

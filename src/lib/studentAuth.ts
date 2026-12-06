@@ -20,8 +20,11 @@ export const studentAccessUrl = () => `${window.location.origin}/aluno/login`;
 /** Para onde ir a partir de um QR Code lido no app: turma (/entrar), quiz ao vivo (/q) ou acesso do aluno. */
 export function pathFromScan(text: string): string | null {
   if (/\/aluno\/login(?:[/?#]|$)/.test(text)) return '/aluno';
-  const quiz = text.match(/\/q\/([A-Za-z0-9]{6})(\?equipe=\d+)?/);
+  const quiz = text.match(/\/q\/([A-Za-z0-9]{6}(?:-\d)?)(\?equipe=\d+)?/);
   if (quiz) return `/q/${quiz[1].toUpperCase()}${quiz[2] || ''}`;
+  // Código de equipe digitado/lido puro (ABC123-2)
+  const teamCode = text.trim().toUpperCase().match(/^([A-Z0-9]{6}-\d)$/);
+  if (teamCode) return `/q/${teamCode[1]}`;
   const code = codeFromScan(text);
   return code ? `/entrar/${code}` : null;
 }

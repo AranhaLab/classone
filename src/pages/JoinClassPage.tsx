@@ -10,6 +10,7 @@ import StudentAuthForm from '@/components/StudentAuthForm';
 import { useAuth } from '@/context/AuthContext';
 import { ClassPreview, friendlyError, getClassByCode, joinClass } from '@/lib/classService';
 import { normalizeRa } from '@/lib/studentAuth';
+import { getQuizByCode } from '@/lib/liveQuizService';
 
 /**
  * Entrada na turma pelo QR Code ou código.
@@ -41,9 +42,22 @@ const JoinClassPage = () => {
     setChecking(true);
     setCodeError(null);
     try {
+      // Código de equipe do quiz (ABC123-2) vai direto para o quiz.
+      if (/^[A-Z0-9]{6}-\d$/.test(value)) {
+        navigate(`/q/${value}`);
+        return;
+      }
       const found = await getClassByCode(value);
       setPreview(found);
-      if (!found) setCodeError('Turma não encontrada. Confira o código com o professor.');
+      if (!found) {
+        // Pode ser o código de um quiz ao vivo.
+        const quiz = await getQuizByCode(value).catch(() => null);
+        if (quiz) {
+          navigate(`/q/${value}`);
+          return;
+        }
+        setCodeError('Código não encontrado. Confira com o professor.');
+      }
       else if (value !== codeParam) navigate(`/entrar/${value}`, { replace: true });
     } catch (err) {
       setCodeError(friendlyError(err, 'Não foi possível buscar a turma.'));
@@ -142,7 +156,7 @@ const JoinClassPage = () => {
             </div>
             <Input
               value={code}
-              onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
+              onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 8))}
               placeholder="ABC123"
               aria-label="Código da turma"
               className="h-14 bg-background text-center font-mono text-2xl tracking-[0.4em]"

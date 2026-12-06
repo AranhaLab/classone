@@ -31,4 +31,15 @@ export interface GameState {
   currentAnswers: Record<number, boolean | null>; // teamId -> answer for current round
   /** Partida ligada a uma turma (quiz ao vivo): as notas são lançadas no fim. */
   liveSessionId?: string | null;
+  /** Pontos de cada equipe no início da partida (base para recalcular ao editar rodadas). */
+  startPoints?: Record<number, number>;
+  /** Editando uma rodada já jogada: para onde voltar ao terminar a correção. */
+  editing?: {
+    resumeRound: number;
+    resumePhase: GameState['phase'];
+    resumeBets: Record<number, number>;
+    resumeAnswers: Record<number, boolean | null>;
+    /** Histórico completo de cada equipe antes da edição. */
+    fullHistory: Record<number, TeamRound[]>;
+  } | null;
 }

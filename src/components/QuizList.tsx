@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Edit2, Loader2, Plus, Trash2, Trophy, User, Users } from 'lucide-react';
+import { Edit2, Loader2, Plus, Trash2, Trophy, User, Users, Play } from 'lucide-react';
 import { QuizMode, createQuizSession } from '@/lib/liveQuizService';
 import { Button } from '@/components/ui/button';
 import EmptyState from '@/components/EmptyState';
@@ -113,6 +113,11 @@ const QuizList = ({ classId, classes = [] }: Props) => {
         />
       ) : (
         <div className="space-y-3">
+          <p className="rounded-lg bg-secondary/60 px-4 py-3 text-xs text-muted-foreground">
+            <strong className="text-foreground">Como começar:</strong> em <strong>Jogar em equipes</strong> abre a sala com o QR Code e o código de cada equipe;
+            os alunos entram (ou você adiciona pelo nome/RA) e você clica em <strong>Começar partida</strong>.
+            Em <strong>Jogar individual</strong>, cada aluno responde no próprio celular.
+          </p>
           {quizzes.map(quiz => {
             const cls = quiz.class_id ? classById.get(quiz.class_id) : undefined;
             return (
@@ -126,7 +131,7 @@ const QuizList = ({ classId, classes = [] }: Props) => {
                 </div>
                 <div className="flex gap-2 shrink-0">
                   <Button size="sm" onClick={() => handlePlay(quiz, 'team')} disabled={Boolean(opening)} className="gap-1.5 font-display text-xs">
-                    {opening === `${quiz.id}:team` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Users className="w-3.5 h-3.5" />} Equipes
+                    {opening === `${quiz.id}:team` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />} Jogar em equipes
                   </Button>
                   <Button
                     size="sm"
@@ -136,7 +141,7 @@ const QuizList = ({ classId, classes = [] }: Props) => {
                     title={quiz.class_id ? 'Cada aluno responde no celular' : 'Vincule o quiz a uma turma para jogar individual'}
                     className="gap-1.5 font-display text-xs bg-transparent hover:bg-secondary"
                   >
-                    {opening === `${quiz.id}:individual` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <User className="w-3.5 h-3.5" />} Individual
+                    {opening === `${quiz.id}:individual` ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <User className="w-3.5 h-3.5" />} Jogar individual
                   </Button>
                   <Button
                     size="sm"
