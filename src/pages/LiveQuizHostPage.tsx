@@ -4,6 +4,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import {
   ArrowLeft, ArrowRight, Check, Eye, Flag, Loader2, Maximize2, Play, Timer, Trophy, Users, X,
 } from 'lucide-react';
+import LateJoinRequests from '@/components/LateJoinRequests';
 import AppHeader from '@/components/AppHeader';
 import EmptyState from '@/components/EmptyState';
 import QrFullscreen from '@/components/QrFullscreen';
@@ -25,7 +26,8 @@ const LiveQuizHostPage = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const [session, setSession] = useState<QuizSession | null>(null);
-  const [players, setPlayers] = useState<QuizPlayer[]>([]);
+  const [allPlayers, setAllPlayers] = useState<QuizPlayer[]>([]);
+  const players = useMemo(() => allPlayers.filter(p => !p.pending), [allPlayers]);
   const [answers, setAnswers] = useState<QuizAnswer[]>([]);
   const [board, setBoard] = useState<SpeedRankRow[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +42,7 @@ const LiveQuizHostPage = () => {
         fetchQuizLeaderboard(sessionId).catch(() => null),
       ]);
       setSession(s);
-      setPlayers(p);
+      setAllPlayers(p);
       setAnswers(a);
       if (b) setBoard(b);
     } catch {
@@ -110,6 +112,9 @@ const LiveQuizHostPage = () => {
         </Button>
       </AppHeader>
 
+      {session.status === 'running' && (
+        <LateJoinRequests sessionId={sessionId} players={allPlayers} onChange={() => fetchQuizPlayers(sessionId).then(setAllPlayers).catch(() => {})} />
+      )}
       <div className="max-w-5xl mx-auto px-4 py-8">
         <p className="text-sm text-muted-foreground">Quiz individual</p>
         <h1 className="mb-6 font-display text-2xl md:text-3xl font-bold">{session.title}</h1>

@@ -18,6 +18,8 @@ export interface AppUser {
   ra: string | null;
   full_name: string;
   account_type: 'teacher' | 'student';
+  terms_version?: string | null;
+  terms_accepted_at?: string | null;
   /** Mesmo conteúdo em formato de metadados (usado pelas telas). */
   user_metadata: { full_name: string; ra: string | null; account_type: string };
 }
@@ -49,6 +51,10 @@ interface AuthContextValue {
   /** RA do aluno logado (vem do cadastro). */
   studentRa: string | null;
   signOut: () => Promise<void>;
+  /** Aceita a versão atual dos termos. */
+  acceptTerms: () => Promise<void>;
+  /** Recarrega usuário e vínculos depois de mudar o perfil. */
+  applyMe: (me: any) => void;
   selectTenant: (tenantId: string) => void;
   clearTenant: () => void;
   refreshMemberships: () => Promise<void>;
@@ -98,8 +104,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, [apply]);
 
   const signUpStudent = useCallback(async (fullName: string, ra: string, password: string) => {
-    apply(await api.post<MePayload>('/auth/signup-student', { full_name: fullName.trim(), ra: normalizeRa(ra), password }));
+    apply(await api.post<MePayload>('/auth/signup-student', { full_name: fullName.trim(), ra: normalizeRa(ra), password, accept_terms: true }));
     return true;
+  }, [apply]);
+
+  const acceptTerms = useCallback(async () => {
+    apply(await api.post<MePayload>('/me/accept-terms'));
   }, [apply]);
 
   const clearTenant = useCallback(() => {
@@ -139,6 +149,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     signUpStudent,
     studentRa: user?.ra ?? null,
     signOut,
+    acceptTerms,
+    applyMe: apply,
     selectTenant,
     clearTenant,
     refreshMemberships,

@@ -22,6 +22,11 @@ import StudentQuizPage from "./pages/StudentQuizPage";
 import StudentHomePage from "./pages/StudentHomePage";
 import StudentActivityPage from "./pages/StudentActivityPage";
 import NotFound from "./pages/NotFound";
+import LegalPage from "./pages/LegalPage";
+import TermsGate from "@/components/TermsGate";
+import StudentAccountPage from "./pages/StudentAccountPage";
+import TeacherSettingsPage from "./pages/TeacherSettingsPage";
+import TeacherStudentsPage from "./pages/TeacherStudentsPage";
 
 const queryClient = new QueryClient();
 
@@ -36,7 +41,13 @@ const App = () => (
           <Toaster />
           <Sonner />
           <BrowserRouter>
+            <TermsGate />
             <Routes>
+              <Route path="/termos" element={<LegalPage kind="terms" />} />
+              <Route path="/privacidade" element={<LegalPage kind="privacy" />} />
+              <Route path="/aluno/conta" element={student(<StudentAccountPage />)} />
+              <Route path="/alunos" element={teacher(<TeacherStudentsPage />)} />
+              <Route path="/configuracoes" element={teacher(<TeacherSettingsPage />)} />
               {/* Login do professor (sem cadastro: quem cadastra é a instituição) */}
               <Route path="/login" element={<LoginPage />} />
 

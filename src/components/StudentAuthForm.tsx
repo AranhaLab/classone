@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/context/AuthContext';
 import { normalizeRa } from '@/lib/studentAuth';
+import { LegalLink, TermsCheckbox } from '@/components/LegalDialog';
 
 export type StudentAuthMode = 'signup' | 'login';
 
@@ -28,6 +29,7 @@ const StudentAuthForm = ({ initialMode = 'signup', header, onAuthenticated }: Pr
   const [confirm, setConfirm] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,7 +37,7 @@ const StudentAuthForm = ({ initialMode = 'signup', header, onAuthenticated }: Pr
   const mismatch = signup && confirm.length > 0 && confirm !== password;
   const canSubmit =
     !busy && ra.length >= 3 && password.length >= MIN_PASSWORD &&
-    (!signup || (name.trim().split(/\s+/).length >= 2 && confirm === password));
+    (!signup || (name.trim().split(/\s+/).length >= 2 && confirm === password && accepted));
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -148,6 +150,8 @@ const StudentAuthForm = ({ initialMode = 'signup', header, onAuthenticated }: Pr
         </div>
       )}
 
+      {signup && <TermsCheckbox checked={accepted} onChange={setAccepted} />}
+
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
 
       <Button type="submit" className="w-full h-11 gap-2" disabled={!canSubmit}>
@@ -157,6 +161,11 @@ const StudentAuthForm = ({ initialMode = 'signup', header, onAuthenticated }: Pr
       <button type="button" onClick={switchMode} className="w-full text-center text-sm text-muted-foreground hover:text-primary">
         {signup ? 'Já tenho conta' : 'Ainda não tenho conta'}
       </button>
+      {!signup && (
+        <p className="text-center text-[11px] text-muted-foreground">
+          <LegalLink kind="terms">Termos de Uso</LegalLink> · <LegalLink kind="privacy">Privacidade</LegalLink>
+        </p>
+      )}
     </form>
   );
 };

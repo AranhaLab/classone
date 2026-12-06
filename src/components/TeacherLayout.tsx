@@ -1,6 +1,6 @@
 import { ReactNode, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { ArrowLeftRight, Building2, ClipboardList, GraduationCap, LogOut, QrCode, Trophy, Users } from 'lucide-react';
+import { ArrowLeftRight, Building2, ClipboardList, GraduationCap, LogOut, QrCode, Settings, Trophy, UserCog, Users } from 'lucide-react';
 import QrFullscreen from '@/components/QrFullscreen';
 import { studentAccessUrl } from '@/lib/studentAuth';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,8 @@ const NAV = [
   { to: '/gamificacao', label: 'Gamificação', icon: Trophy },
   { to: '/atividades', label: 'Atividades', icon: ClipboardList },
   { to: '/notas', label: 'Notas', icon: GraduationCap },
+  { to: '/alunos', label: 'Alunos', icon: UserCog },
+  { to: '/configuracoes', label: 'Configurações', icon: Settings },
 ];
 
 interface Props {
@@ -26,6 +28,7 @@ const TeacherLayout = ({ title, subtitle, actions, children }: Props) => {
   const navigate = useNavigate();
   const { user, tenant, tenants, signOut, clearTenant } = useAuth();
   const [accessQr, setAccessQr] = useState(false);
+  const firstName = (user?.full_name || '').split(' ')[0];
 
   const handleSignOut = async () => {
     await signOut();
@@ -44,6 +47,10 @@ const TeacherLayout = ({ title, subtitle, actions, children }: Props) => {
       <aside className="hidden lg:flex lg:w-64 shrink-0 flex-col surface-dark border-r border-border sticky top-0 h-screen p-4">
         <div className="px-2 py-3 mb-6">
           <ClassOneLogo size="sm" inverted />
+          <p className="mt-4 text-sm">
+            Olá, <span className="font-semibold text-primary">professor(a) {firstName}</span>!
+          </p>
+          {tenant?.name && <p className="text-[11px] text-muted-foreground truncate">{tenant.name}</p>}
         </div>
         <nav className="flex flex-col gap-1">
           {NAV.map(({ to, label, icon: Icon }) => (
@@ -89,6 +96,7 @@ const TeacherLayout = ({ title, subtitle, actions, children }: Props) => {
             </Button>
           </div>
         </div>
+        <p className="px-4 pb-2 text-xs">Olá, <span className="font-semibold text-primary">professor(a) {firstName}</span>!</p>
         <nav className="flex gap-1 overflow-x-auto px-3 pb-3">
           {NAV.map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={to} className={linkClass}>

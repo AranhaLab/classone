@@ -134,6 +134,10 @@ As migrações ficam em `server/db/migrations` e a API aplica as pendentes ao su
 5. `0005_aluno_login_ra.sql`: `join_class` usa o RA do cadastro (`app.users.ra`) quando não recebe `_ra`.
 6. `0006_quiz_ao_vivo.sql`: `activities.kind` e `quiz_session_id`; tabelas `quiz_sessions`, `quiz_players` e `quiz_answers`; RPCs `get_quiz_by_code` (visitante), `join_quiz_session`, `quiz_state`, `quiz_answer`, `quiz_control` e `finish_team_quiz`.
 7. `0007_permissoes.sql`: grants das tabelas para `app_user`; funções sem `EXECUTE` para `PUBLIC`, liberadas para `app_user` (menos `_quiz_create_activity`) e só as de pré-visualização para `app_anon`; `app_user` lê `app.users` sem a coluna de senha.
+8. `0008_regrade_quiz_equipe.sql`: `finish_team_quiz` chamado de novo recalcula as notas (correção de rodadas depois de terminar).
+9. `0009_quiz_velocidade.sql`: `quiz_answers.response_ms`, primeira resposta é final, `quiz_leaderboard` (10/7/4/2/1 para os 5 mais rápidos que acertam, 0,5 para os demais acertos).
+10. `0010_lgpd_auditoria.sql`: `app.users.terms_version/terms_accepted_at/updated_at`, `tenants.kind` (faculdade, escola...) e tabela `audit_log` (só a API grava; RLS: o próprio usuário e membros da instituição leem).
+11. `0011_quiz_atrasados.sql`: `quiz_players.pending`. Quem entra com o quiz em andamento fica pendente até o professor aceitar (não responde nem entra no ranking); ao finalizar, pendentes saem sem nota.
 
 Migração nova: crie `NNNN_nome.sql` na pasta. Tabela nova precisa de `GRANT ... TO app_user` e RLS; função nova precisa de `GRANT EXECUTE` (o padrão de `PUBLIC` foi revogado só para as funções que já existiam, então revogue também nas novas).
 
@@ -164,6 +168,14 @@ Migração nova: crie `NNNN_nome.sql` na pasta. Tabela nova precisa de `GRANT ..
   - O botão "Exibir resposta" só habilita quando todas as equipes ativas apostaram e responderam (`revealResult`).
   - Ao revelar, abre um modal claro com fundo desfocado, mostrando VERDADEIRO ou FALSO e a justificativa.
 
+- **LGPD e termos**:
+  - `/termos` e `/privacidade` (`LegalContent.tsx`); controlador e e-mail do encarregado em `src/lib/legal.ts`.
+  - O cadastro do aluno exige o aceite (`accept_terms`, erro `terms_required`). `TERMS_VERSION` fica em `src/lib/legal.ts` e `server/src/auth.ts` (mudar os dois juntos); quem não aceitou a versão atual vê o `TermsGate` ao entrar.
+  - Aluno: `/aluno/conta` mostra todos os dados, troca nome e senha, baixa os dados (JSON), mostra o histórico e exclui a conta (com senha).
+  - Professor: `/alunos` lista os alunos da instituição (RA exato acha quem não tem turma), ficha com correção de nome/RA, redefinição de senha, adicionar/trocar/tirar de turma e histórico; aba Auditoria. `/configuracoes`: perfil, senha, nome e tipo da instituição (só `owner`/`admin`).
+  - Toda alteração de dados de aluno, login, cadastro e troca de senha vai para `audit_log` (função `audit` em `routes.ts`).
+- **Partida por equipes salva no navegador** (`localStorage` `classone.game`): recarregar ou sair e voltar continua; só zera em "Novo jogo". A aba Gamificação mostra "em andamento" (local e quizzes ao vivo abertos, `GET /api/quiz-sessions`).
+- **Aluno atrasado**: aviso para o professor (`LateJoinRequests`); ao aceitar, o sistema escolhe a equipe com menos alunos, depois a com menos pontos, depois sorteio (`pickTeamForLateJoiner`).
 - **Quiz ao vivo** (`src/lib/liveQuizService.ts`), só para quiz ligado a turma:
   - Atualização por polling (1,5–2 s), não realtime.
   - O resultado vira uma atividade fechada (`kind` de quiz) com uma entrega por aluno. Assim entra sozinho em notas, XP e ranking. Essas linhas não abrem editor nem correção.
@@ -248,9 +260,10 @@ Migração nova: crie `NNNN_nome.sql` na pasta. Tabela nova precisa de `GRANT ..
 
 ## Pendências conhecidas
 
+- A Política de Privacidade promete HTTPS: o deploy precisa estar em HTTPS.
+
 - O `.env` antigo (chaves do Supabase do Lovable) continua no histórico do Git. O projeto não usa mais essas chaves; revogá-las no painel antigo se ainda existir.
 - `StudentsPanel` (aba Alunos) ainda não mostra o RA; a lista com RA fica na aba Chamada.
-- Recuperação de senha do aluno: sem e-mail, precisa de um caminho pelo professor ou gestor (ex.: rota administrativa para redefinir a senha). Ainda não existe.
 - O RA é único na plataforma inteira. Se houver várias instituições com RAs repetidos, prefixar com a instituição.
 - Sem limite de tentativas no login (rate limit). Vale colocar antes de abrir para muitas instituições.
 

@@ -1,6 +1,6 @@
 import { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { LogOut, ScanLine } from 'lucide-react';
+import { LogOut, ScanLine, UserCog } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import ClassOneLogo from '@/components/ClassOneLogo';
 import { useAuth } from '@/context/AuthContext';
@@ -18,6 +18,9 @@ const StudentShell = ({ children }: { children: ReactNode }) => {
           <Button asChild variant="ghost" size="sm" className="gap-1.5 text-xs hover:bg-secondary">
             <Link to="/entrar?ler=1"><ScanLine className="w-3.5 h-3.5" /> Entrar em turma</Link>
           </Button>
+          <Button asChild variant="ghost" size="sm" className="gap-1.5 text-xs hover:bg-secondary">
+            <Link to="/aluno/conta"><UserCog className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Minha conta</span></Link>
+          </Button>
           <Button
             variant="ghost"
             size="sm"
@@ -30,6 +33,9 @@ const StudentShell = ({ children }: { children: ReactNode }) => {
         </div>
       </header>
       <main className="max-w-5xl mx-auto px-4 py-6 md:py-10">{children}</main>
+      <footer className="pb-6 text-center text-[11px] text-muted-foreground">
+        <Link to="/termos" className="hover:text-primary">Termos de Uso</Link> · <Link to="/privacidade" className="hover:text-primary">Privacidade</Link>
+      </footer>
     </div>
   );
 };

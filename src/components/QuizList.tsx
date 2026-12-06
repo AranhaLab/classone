@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Edit2, Loader2, Plus, Trash2, Trophy, User, Users, Play } from 'lucide-react';
-import { QuizMode, createQuizSession } from '@/lib/liveQuizService';
+import { Edit2, Loader2, Plus, Trash2, Trophy, User, Users, Play, RotateCcw } from 'lucide-react';
+import { OpenQuizSession, QuizMode, abandonQuizSession, createQuizSession, fetchOpenQuizSessions } from '@/lib/liveQuizService';
 import { Button } from '@/components/ui/button';
 import EmptyState from '@/components/EmptyState';
 import { useAuth } from '@/context/AuthContext';
@@ -18,7 +18,8 @@ interface Props {
 const QuizList = ({ classId, classes = [] }: Props) => {
   const navigate = useNavigate();
   const { tenant } = useAuth();
-  const { startGame, loadTeams, setLiveSession } = useGame();
+  const { game, startGame, loadTeams, setLiveSession, resetGame } = useGame();
+  const [open, setOpen] = useState<OpenQuizSession[]>([]);
   const { toast } = useToast();
   const [quizzes, setQuizzes] = useState<SavedQuiz[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,6 +33,15 @@ const QuizList = ({ classId, classes = [] }: Props) => {
       .catch(err => setError(friendlyError(err, 'Não foi possível carregar os quizzes.')))
       .finally(() => setLoading(false));
   }, [tenant?.id, classId]);
+
+  useEffect(() => {
+    if (tenant) fetchOpenQuizSessions(tenant.id, classId).then(setOpen).catch(() => {});
+  }, [tenant?.id, classId]);
+
+  // Partida por equipes salva neste navegador e ainda não terminada.
+  const localGame = game.phase !== 'setup' && game.statements.length > 0 && (game.phase !== 'finished' || !!game.editing);
+  // Quizzes ao vivo abertos no servidor (os por equipe em andamento só retomam pelo navegador que os conduz).
+  const openShown = open.filter(s => s.mode === 'individual' || s.status === 'lobby');
 
   const classById = useMemo(() => new Map(classes.map(c => [c.id, c])), [classes]);
 
@@ -100,6 +110,46 @@ const QuizList = ({ classId, classes = [] }: Props) => {
           </div>
         ))}
       </div>
+
+      {(localGame || openShown.length > 0) && (
+        <div className="space-y-2">
+          {localGame && (
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border-2 border-primary bg-card p-4">
+              <Play className="h-5 w-5 text-primary" />
+              <div className="min-w-0 flex-1">
+                <p className="font-display font-bold">Partida por equipes em andamento</p>
+                <p className="text-xs text-muted-foreground">Rodada {Math.max(1, game.currentRound + 1)} de {game.statements.length} · {game.teams.map(t => `${t.name} ${t.points}`).join(' · ')}</p>
+              </div>
+              <Button size="sm" onClick={() => navigate('/game')} className="gap-1"><Play className="h-3.5 w-3.5" /> Continuar</Button>
+              <Button size="sm" variant="ghost" className="gap-1" onClick={() => confirm('Descartar a partida em andamento e começar do zero?') && resetGame()}>
+                <RotateCcw className="h-3.5 w-3.5" /> Novo jogo
+              </Button>
+            </div>
+          )}
+          {openShown.map(s => (
+            <div key={s.id} className="flex flex-wrap items-center gap-3 rounded-xl border-2 border-primary bg-card p-4">
+              <Play className="h-5 w-5 text-primary" />
+              <div className="min-w-0 flex-1">
+                <p className="font-display font-bold">{s.title}</p>
+                <p className="text-xs text-muted-foreground">
+                  {s.mode === 'team' ? 'Por equipes' : 'Individual'} · {s.status === 'lobby' ? 'sala de espera aberta' : `em andamento, pergunta ${s.current_round + 1} de ${s.total_rounds}`}
+                  {!classId && classById.get(s.class_id) ? ` · ${classById.get(s.class_id)!.name}` : ''}
+                </p>
+              </div>
+              <Button size="sm" className="gap-1" onClick={() => navigate(s.mode === 'team' ? `/jogo/sala/${s.id}` : `/quiz-ao-vivo/${s.id}`)}>
+                <Play className="h-3.5 w-3.5" /> Continuar
+              </Button>
+              {s.mode === 'individual' && s.status === 'running' && (
+                <Button size="sm" variant="ghost" onClick={async () => {
+                  if (!confirm('Encerrar este quiz agora? As notas são lançadas com as respostas dadas até aqui.')) return;
+                  await abandonQuizSession(s.id).catch(() => {});
+                  setOpen(prev => prev.filter(x => x.id !== s.id));
+                }}>Encerrar</Button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="flex justify-end">
         <Button onClick={newQuiz} className="gap-2"><Plus className="w-4 h-4" /> Novo quiz</Button>

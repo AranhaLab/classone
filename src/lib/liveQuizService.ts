@@ -38,6 +38,8 @@ export interface QuizPlayer {
   team_idx: number | null;
   is_impostor: boolean;
   joined_at: string;
+  /** Chegou depois do início e aguarda o professor aprovar. */
+  pending?: boolean;
 }
 
 export interface QuizAnswer {
@@ -59,7 +61,7 @@ export interface StudentQuizState {
   round_seconds: number;
   seconds_left: number;
   teams: QuizTeam[];
-  me: { display_name: string; team_idx: number | null };
+  me: { display_name: string; team_idx: number | null; pending?: boolean };
   my_answer: boolean | null;
   reveal: { is_true: boolean; justification: string | null } | null;
   my_correct: number;
@@ -156,7 +158,7 @@ export async function addQuizPlayer(row: Omit<QuizPlayer, 'joined_at' | 'is_impo
   await api.put(`/quiz-sessions/${row.session_id}/players/${row.user_id}`, row);
 }
 
-export async function updateQuizPlayer(sessionId: string, userId: string, patch: Partial<Pick<QuizPlayer, 'team_idx' | 'is_impostor'>>) {
+export async function updateQuizPlayer(sessionId: string, userId: string, patch: Partial<Pick<QuizPlayer, 'team_idx' | 'is_impostor' | 'pending'>>) {
   await api.patch(`/quiz-sessions/${sessionId}/players/${userId}`, patch);
 }
 
@@ -250,3 +252,34 @@ export function usePolling(fn: () => void | Promise<void>, ms: number, enabled =
     return () => { alive = false; clearTimeout(timer); };
   }, [ms, enabled]);
 }
+
+/**
+ * Equipe para quem chegou atrasado: a com menos integrantes; empate, a com menos pontos;
+ * empate de novo, sorteio entre as empatadas.
+ */
+export function pickTeamForLateJoiner(teams: { points: number }[], players: QuizPlayer[]): number {
+  const count = (i: number) => players.filter(p => !p.pending && p.team_idx === i).length;
+  const scored = teams.map((t, i) => ({ i, n: count(i), pts: t.points }));
+  const minN = Math.min(...scored.map(x => x.n));
+  const fewest = scored.filter(x => x.n === minN);
+  const minPts = Math.min(...fewest.map(x => x.pts));
+  const tied = fewest.filter(x => x.pts === minPts);
+  return tied[Math.floor(Math.random() * tied.length)].i;
+}
+
+export interface OpenQuizSession {
+  id: string;
+  title: string;
+  mode: QuizMode;
+  status: QuizStatus;
+  current_round: number;
+  total_rounds: number;
+  class_id: string;
+  created_at: string;
+}
+
+/** Quizzes ao vivo abertos (sala de espera ou em andamento). */
+export const fetchOpenQuizSessions = (tenantId: string, classId?: string) =>
+  api.get<OpenQuizSession[]>(`/quiz-sessions${qs({ tenant_id: tenantId, class_id: classId })}`);
+
+export const abandonQuizSession = (id: string) => quizControl(id, 'finish');

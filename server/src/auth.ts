@@ -17,10 +17,14 @@ export interface AppUser {
   ra: string | null;
   full_name: string;
   account_type: 'teacher' | 'student';
+  terms_version?: string | null;
+  terms_accepted_at?: string | null;
 }
 
 /** RA em maiúsculas, só letras, números, ponto, hífen e sublinhado. */
 export const normalizeRa = (value: string) => String(value || '').toUpperCase().replace(/[^A-Z0-9._-]/g, '').slice(0, 20);
+
+export const checkPassword = (password: string, hash: string) => bcrypt.compare(String(password || ''), hash);
 
 export const hashPassword = (password: string) => bcrypt.hash(password, 10);
 
@@ -50,7 +54,10 @@ export async function sessionUserId(c: Context): Promise<string | null> {
   }
 }
 
-const USER_COLUMNS = 'id, email, ra, full_name, account_type';
+const USER_COLUMNS = 'id, email, ra, full_name, account_type, terms_version, terms_accepted_at';
+
+/** Versão atual dos Termos de Uso e da Política de Privacidade (igual a src/lib/legal.ts). */
+export const TERMS_VERSION = '2026-12-06';
 
 export const findUser = (db: Db, id: string) =>
   db.query<AppUser>(`SELECT ${USER_COLUMNS} FROM app.users WHERE id = $1`, [id]).then(r => r.rows[0] ?? null);
@@ -69,11 +76,11 @@ export async function checkLogin(login: string, password: string): Promise<AppUs
   });
 }
 
-export async function createUser(db: Db, input: { email?: string | null; ra?: string | null; full_name: string; account_type: 'teacher' | 'student'; password: string }) {
+export async function createUser(db: Db, input: { email?: string | null; ra?: string | null; full_name: string; account_type: 'teacher' | 'student'; password: string; terms_version?: string | null }) {
   const { rows } = await db.query<AppUser>(
-    `INSERT INTO app.users (email, ra, full_name, account_type, password_hash)
-     VALUES ($1, $2, $3, $4, $5) RETURNING ${USER_COLUMNS}`,
-    [input.email?.trim().toLowerCase() || null, input.ra || null, input.full_name.trim(), input.account_type, await hashPassword(input.password)],
+    `INSERT INTO app.users (email, ra, full_name, account_type, password_hash, terms_version, terms_accepted_at)
+     VALUES ($1, $2, $3, $4, $5, $6::text, CASE WHEN $6::text IS NULL THEN NULL ELSE now() END) RETURNING ${USER_COLUMNS}`,
+    [input.email?.trim().toLowerCase() || null, input.ra || null, input.full_name.trim(), input.account_type, await hashPassword(input.password), input.terms_version ?? null],
   );
   return rows[0];
 }

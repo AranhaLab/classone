@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
-import { withUser, type Db } from './db.ts';
-import { checkLogin, createUser, endSession, findUser, normalizeRa, sessionUserId, startSession } from './auth.ts';
+import { asOwner, withUser, type Db } from './db.ts';
+import { TERMS_VERSION, checkLogin, checkPassword, createUser, endSession, findUser, hashPassword, normalizeRa, sessionUserId, startSession } from './auth.ts';
 
 type Env = { Variables: { userId: string | null } };
 export const api = new Hono<Env>();
@@ -87,12 +87,14 @@ api.post('/auth/login', async c => {
   const user = await checkLogin(login, password);
   if (!user) throw new HttpError(401, 'invalid_credentials');
   await startSession(c, user.id);
+  await audit(c, { actor: user, target: user, action: 'login' });
   return c.json(await mePayload(user.id));
 });
 
 /** Cadastro do aluno: nome completo, RA e senha (sem e-mail). */
 api.post('/auth/signup-student', async c => {
-  const { full_name, ra, password } = await body(c);
+  const { full_name, ra, password, accept_terms } = await body(c);
+  if (accept_terms !== true) throw new HttpError(400, 'terms_required');
   const cleanRa = normalizeRa(ra);
   if (!String(full_name || '').trim()) throw new HttpError(400, 'name_required');
   if (!cleanRa) throw new HttpError(400, 'ra_required');
@@ -102,9 +104,10 @@ api.post('/auth/signup-student', async c => {
     await db.query('RESET ROLE');
     const exists = await db.query('SELECT 1 FROM app.users WHERE ra = $1', [cleanRa]);
     if (exists.rowCount) throw new HttpError(409, 'user_already_exists');
-    return createUser(db, { ra: cleanRa, full_name, account_type: 'student', password });
+    return createUser(db, { ra: cleanRa, full_name, account_type: 'student', password, terms_version: TERMS_VERSION });
   });
   await startSession(c, user.id);
+  await audit(c, { actor: user, target: user, action: 'signup', details: { terms_version: TERMS_VERSION } });
   return c.json(await mePayload(user.id));
 });
 
@@ -381,6 +384,15 @@ api.post('/quiz-sessions', async c => {
       b.impostor_enabled ?? false, b.max_score ?? 10, b.round_seconds ?? 60, userId]));
 });
 
+/** Quizzes ao vivo ainda abertos (sala ou em andamento), para retomar. */
+api.get('/quiz-sessions', async c => {
+  requireUser(c);
+  return c.json(await rows(c,
+    `SELECT id, title, mode, status, current_round, jsonb_array_length(statements) AS total_rounds, class_id, created_at
+     FROM quiz_sessions WHERE tenant_id = $1 AND status <> 'finished' AND ($2::uuid IS NULL OR class_id = $2::uuid)
+     ORDER BY created_at DESC LIMIT 20`, [c.req.query('tenant_id'), c.req.query('class_id') || null]));
+});
+
 api.get('/quiz-sessions/:id', async c => {
   requireUser(c);
   return c.json(await one(c, 'SELECT * FROM quiz_sessions WHERE id = $1', [c.req.param('id')]));
@@ -421,7 +433,7 @@ api.put('/quiz-sessions/:id/players/:userId', async c => {
 
 api.patch('/quiz-sessions/:id/players/:userId', async c => {
   requireUser(c);
-  const s = setClause(await body(c), ['team_idx', 'is_impostor'], 3);
+  const s = setClause(await body(c), ['team_idx', 'is_impostor', 'pending'], 3);
   await rows(c, `UPDATE quiz_players SET ${s.sql} WHERE session_id = $1 AND user_id = $2`, [c.req.param('id'), c.req.param('userId'), ...s.values]);
   return c.json({ ok: true });
 });
@@ -430,4 +442,281 @@ api.delete('/quiz-sessions/:id/players/:userId', async c => {
   requireUser(c);
   await rows(c, 'DELETE FROM quiz_players WHERE session_id = $1 AND user_id = $2', [c.req.param('id'), c.req.param('userId')]);
   return c.json({ ok: true });
+});
+
+// ================= Conta, LGPD e auditoria =================
+
+type Person = { id: string; full_name?: string | null } | null | undefined;
+
+/** Grava na trilha de auditoria (como dono do banco; nunca quebra a requisição). */
+async function audit(c: Context<Env>, e: { actor: Person; target?: Person; tenant?: string | null; action: string; details?: Record<string, unknown> }) {
+  const ip = c.req.header('x-forwarded-for')?.split(',')[0].trim() || c.req.header('x-real-ip') || null;
+  await asOwner(db => db.query(
+    `INSERT INTO public.audit_log (actor_id, actor_name, tenant_id, target_user_id, target_name, action, details, ip)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [e.actor?.id ?? null, e.actor?.full_name ?? null, e.tenant ?? null, e.target?.id ?? null, e.target?.full_name ?? null,
+      e.action, JSON.stringify(e.details ?? {}), ip],
+  )).catch(err => console.error('audit', err));
+}
+
+/** Transação como dono do banco, para as operações já autorizadas pela API. */
+async function ownerTx<T>(fn: (db: Db) => Promise<T>): Promise<T> {
+  return asOwner(async db => {
+    await db.query('BEGIN');
+    try {
+      const r = await fn(db);
+      await db.query('COMMIT');
+      return r;
+    } catch (err) {
+      await db.query('ROLLBACK').catch(() => {});
+      throw err;
+    }
+  });
+}
+
+const getPerson = (id: string) =>
+  asOwner(db => db.query('SELECT id, full_name, ra, email, account_type FROM app.users WHERE id = $1', [id]).then(r => r.rows[0] ?? null));
+
+const MIN_PASSWORD = 6;
+
+/** Aceite dos termos (quem tinha conta antes dos termos, ou depois de uma nova versão). */
+api.post('/me/accept-terms', async c => {
+  const userId = requireUser(c);
+  await asOwner(db => db.query('UPDATE app.users SET terms_version = $2, terms_accepted_at = now() WHERE id = $1', [userId, TERMS_VERSION]));
+  const me = await getPerson(userId);
+  await audit(c, { actor: me, target: me, action: 'terms_accepted', details: { terms_version: TERMS_VERSION } });
+  return c.json(await mePayload(userId));
+});
+
+/** Nome do próprio usuário (professor ou aluno). */
+api.patch('/me/profile', async c => {
+  const userId = requireUser(c);
+  const name = String((await body(c)).full_name || '').trim().replace(/\s+/g, ' ');
+  if (name.split(' ').length < 2) throw new HttpError(400, 'name_required');
+  const before = await getPerson(userId);
+  await ownerTx(async db => {
+    await db.query('UPDATE app.users SET full_name = $2, updated_at = now() WHERE id = $1', [userId, name]);
+    await db.query('UPDATE class_students SET display_name = $2 WHERE user_id = $1', [userId, name]);
+  });
+  await audit(c, { actor: { id: userId, full_name: name }, target: { id: userId, full_name: name }, action: 'profile_updated', details: { from: { full_name: before?.full_name }, to: { full_name: name } } });
+  return c.json(await mePayload(userId));
+});
+
+/** Troca da própria senha (pede a senha atual). */
+api.post('/me/password', async c => {
+  const userId = requireUser(c);
+  const { current, password } = await body(c);
+  if (String(password || '').length < MIN_PASSWORD) throw new HttpError(400, 'weak_password');
+  const row = await asOwner(db => db.query('SELECT password_hash FROM app.users WHERE id = $1', [userId]).then(r => r.rows[0]));
+  if (!row || !(await checkPassword(current, row.password_hash))) throw new HttpError(400, 'wrong_password');
+  await asOwner(async db => db.query('UPDATE app.users SET password_hash = $2, updated_at = now() WHERE id = $1', [userId, await hashPassword(password)]));
+  const me = await getPerson(userId);
+  await audit(c, { actor: me, target: me, action: 'password_changed' });
+  return c.json({ ok: true });
+});
+
+/** Todos os dados que a plataforma guarda do usuário (direito de acesso, LGPD art. 18). */
+async function personalData(userId: string) {
+  return asOwner(async db => {
+    const user = (await db.query(
+      `SELECT id, full_name, ra, email, account_type, created_at, updated_at, terms_version, terms_accepted_at FROM app.users WHERE id = $1`,
+      [userId])).rows[0];
+    if (!user) return null;
+    const classes = (await db.query(
+      `SELECT c.id, c.name, c.subject, c.school_year, t.name AS institution, cs.display_name, cs.ra, cs.joined_at
+       FROM class_students cs JOIN classes c ON c.id = cs.class_id JOIN tenants t ON t.id = c.tenant_id
+       WHERE cs.user_id = $1 ORDER BY c.name`, [userId])).rows;
+    const institutions = (await db.query(
+      `SELECT t.name, t.kind, m.role FROM tenant_members m JOIN tenants t ON t.id = m.tenant_id WHERE m.user_id = $1`, [userId])).rows;
+    const submissions = (await db.query(
+      `SELECT a.title, c.name AS class_name, s.score, s.max_score, s.correct_count, s.question_count, s.submitted_at
+       FROM activity_submissions s JOIN activities a ON a.id = s.activity_id JOIN classes c ON c.id = a.class_id
+       WHERE s.user_id = $1 ORDER BY s.submitted_at DESC`, [userId])).rows;
+    const attendance = (await db.query(
+      `SELECT c.name AS class_name, se.held_on AS date, r.status
+       FROM attendance_records r JOIN attendance_sessions se ON se.id = r.session_id JOIN classes c ON c.id = se.class_id
+       WHERE r.user_id = $1 ORDER BY se.held_on DESC`, [userId])).rows;
+    const history = (await db.query(
+      `SELECT at, action, actor_name, details FROM audit_log WHERE target_user_id = $1 ORDER BY at DESC LIMIT 300`, [userId])).rows;
+    return { user, institutions, classes, submissions, attendance, history };
+  });
+}
+
+api.get('/me/data', async c => {
+  const userId = requireUser(c);
+  const data = await personalData(userId);
+  if (!data) throw new HttpError(404, 'not_found');
+  return c.json(data);
+});
+
+/** Exclusão da conta pelo próprio usuário (pede a senha). Apaga matrículas, entregas e presenças. */
+api.post('/me/delete', async c => {
+  const userId = requireUser(c);
+  const { password } = await body(c);
+  const row = await asOwner(db => db.query('SELECT full_name, account_type, password_hash FROM app.users WHERE id = $1', [userId]).then(r => r.rows[0]));
+  if (!row || !(await checkPassword(password, row.password_hash))) throw new HttpError(400, 'wrong_password');
+  if (row.account_type !== 'student') throw new HttpError(400, 'teacher_delete_not_allowed');
+  await audit(c, { actor: { id: userId, full_name: row.full_name }, target: { id: userId, full_name: row.full_name }, action: 'account_deleted' });
+  await asOwner(db => db.query('DELETE FROM app.users WHERE id = $1', [userId]));
+  endSession(c);
+  return c.json({ ok: true });
+});
+
+// ----- Professor: instituição -----
+
+async function memberRole(userId: string, tenantId: string): Promise<string | null> {
+  return asOwner(db => db.query('SELECT role FROM tenant_members WHERE tenant_id = $1 AND user_id = $2', [tenantId, userId])
+    .then(r => r.rows[0]?.role ?? null));
+}
+
+async function requireMember(c: Context<Env>, tenantId: string | undefined) {
+  const userId = requireUser(c);
+  if (!tenantId || !(await memberRole(userId, tenantId))) throw new HttpError(403, 'not_allowed');
+  return userId;
+}
+
+api.get('/tenants/:id', async c => {
+  await requireMember(c, c.req.param('id'));
+  return c.json(await asOwner(db => db.query('SELECT id, name, slug, kind, created_at FROM tenants WHERE id = $1', [c.req.param('id')]).then(r => r.rows[0])));
+});
+
+api.patch('/tenants/:id', async c => {
+  const userId = requireUser(c);
+  const tenantId = c.req.param('id');
+  const role = await memberRole(userId, tenantId);
+  if (role !== 'owner' && role !== 'admin') throw new HttpError(403, 'not_allowed');
+  const b = await body(c);
+  const name = String(b.name || '').trim();
+  if (!name) throw new HttpError(400, 'name_required');
+  const before = await asOwner(db => db.query('SELECT name, kind FROM tenants WHERE id = $1', [tenantId]).then(r => r.rows[0]));
+  await asOwner(db => db.query('UPDATE tenants SET name = $2, kind = COALESCE($3, kind) WHERE id = $1', [tenantId, name, b.kind || null]));
+  await audit(c, { actor: await getPerson(userId), tenant: tenantId, action: 'institution_updated', details: { from: before, to: { name, kind: b.kind } } });
+  return c.json({ ok: true });
+});
+
+// ----- Professor: gestão dos alunos -----
+
+/** O aluno tem matrícula em alguma turma da instituição. */
+const studentInTenant = (studentId: string, tenantId: string) =>
+  asOwner(db => db.query(
+    `SELECT 1 FROM class_students cs JOIN classes c ON c.id = cs.class_id WHERE cs.user_id = $1 AND c.tenant_id = $2 LIMIT 1`,
+    [studentId, tenantId]).then(r => (r.rowCount ?? 0) > 0));
+
+const classInTenant = (classId: string, tenantId: string) =>
+  asOwner(db => db.query('SELECT id, name FROM classes WHERE id = $1 AND tenant_id = $2', [classId, tenantId]).then(r => r.rows[0] ?? null));
+
+/** Professor da instituição e aluno ligado a ela (ou, para incluir em turma, qualquer conta de aluno). */
+async function requireStudentAccess(c: Context<Env>, studentId: string, opts: { allowOutside?: boolean } = {}) {
+  const tenantId = c.req.query('tenant_id');
+  const teacherId = await requireMember(c, tenantId);
+  const student = await getPerson(studentId);
+  if (!student || student.account_type !== 'student') throw new HttpError(404, 'not_found');
+  if (!opts.allowOutside && !(await studentInTenant(studentId, tenantId!))) throw new HttpError(403, 'not_allowed');
+  return { teacher: await getPerson(teacherId), student, tenantId: tenantId! };
+}
+
+/** Lista os alunos da instituição (com as turmas). `q` filtra por nome ou RA; RA exato acha também quem ainda não está em turma. */
+api.get('/admin/students', async c => {
+  const tenantId = c.req.query('tenant_id');
+  await requireMember(c, tenantId);
+  const q = String(c.req.query('q') || '').trim();
+  const list = await asOwner(db => db.query(
+    `WITH base AS (
+       SELECT u.id FROM app.users u
+       WHERE u.account_type = 'student' AND (
+         EXISTS (SELECT 1 FROM class_students cs JOIN classes c ON c.id = cs.class_id WHERE cs.user_id = u.id AND c.tenant_id = $1)
+         OR ($2 <> '' AND u.ra = upper($2))
+       )
+     )
+     SELECT u.id, u.full_name, u.ra, u.created_at, u.terms_accepted_at,
+       COALESCE((SELECT jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name, 'subject', c.subject) ORDER BY c.name)
+         FROM class_students cs JOIN classes c ON c.id = cs.class_id WHERE cs.user_id = u.id AND c.tenant_id = $1), '[]') AS classes
+     FROM app.users u JOIN base b ON b.id = u.id
+     WHERE $2 = '' OR u.full_name ILIKE '%' || $2 || '%' OR u.ra ILIKE '%' || $2 || '%'
+     ORDER BY u.full_name LIMIT 500`, [tenantId, q]).then(r => r.rows));
+  return c.json(list);
+});
+
+api.get('/admin/students/:id', async c => {
+  const { tenantId } = await requireStudentAccess(c, c.req.param('id'), { allowOutside: true });
+  const data = await personalData(c.req.param('id'));
+  if (!data) throw new HttpError(404, 'not_found');
+  // Só o que é desta instituição.
+  const inTenant = await asOwner(db => db.query('SELECT id FROM classes WHERE tenant_id = $1', [tenantId]).then(r => new Set(r.rows.map(x => x.id))));
+  return c.json({ ...data, classes: data.classes.filter((k: any) => inTenant.has(k.id)), institutions: undefined });
+});
+
+/** Corrige nome e RA da conta (reflete nas turmas). */
+api.patch('/admin/students/:id', async c => {
+  const { teacher, student, tenantId } = await requireStudentAccess(c, c.req.param('id'));
+  const b = await body(c);
+  const name = b.full_name !== undefined ? String(b.full_name).trim().replace(/\s+/g, ' ') : student.full_name;
+  const ra = b.ra !== undefined ? normalizeRa(b.ra) : student.ra;
+  if (!name || name.split(' ').length < 2) throw new HttpError(400, 'name_required');
+  if (!ra) throw new HttpError(400, 'ra_required');
+  await ownerTx(async db => {
+    if (ra !== student.ra && (await db.query('SELECT 1 FROM app.users WHERE ra = $1 AND id <> $2', [ra, student.id])).rowCount) {
+      throw new HttpError(409, 'ra_in_use');
+    }
+    await db.query('UPDATE app.users SET full_name = $2, ra = $3, updated_at = now() WHERE id = $1', [student.id, name, ra]);
+    await db.query('UPDATE class_students SET display_name = $2, ra = $3 WHERE user_id = $1', [student.id, name, ra]);
+  });
+  await audit(c, { actor: teacher, target: { id: student.id, full_name: name }, tenant: tenantId, action: 'student_updated',
+    details: { from: { full_name: student.full_name, ra: student.ra }, to: { full_name: name, ra } } });
+  return c.json({ ok: true });
+});
+
+/** Professor redefine a senha do aluno (ex.: esqueceu). */
+api.post('/admin/students/:id/password', async c => {
+  const { teacher, student, tenantId } = await requireStudentAccess(c, c.req.param('id'));
+  const { password } = await body(c);
+  if (String(password || '').length < MIN_PASSWORD) throw new HttpError(400, 'weak_password');
+  await asOwner(async db => db.query('UPDATE app.users SET password_hash = $2, updated_at = now() WHERE id = $1', [student.id, await hashPassword(password)]));
+  await audit(c, { actor: teacher, target: student, tenant: tenantId, action: 'student_password_reset' });
+  return c.json({ ok: true });
+});
+
+/** Coloca o aluno numa turma (opcionalmente tirando de outra: troca de turma). */
+api.post('/admin/students/:id/classes', async c => {
+  const { teacher, student, tenantId } = await requireStudentAccess(c, c.req.param('id'), { allowOutside: true });
+  const { class_id, from_class_id } = await body(c);
+  const target = await classInTenant(class_id, tenantId);
+  if (!target) throw new HttpError(404, 'class_not_found');
+  const from = from_class_id ? await classInTenant(from_class_id, tenantId) : null;
+  if (from_class_id && !from) throw new HttpError(404, 'class_not_found');
+  await ownerTx(async db => {
+    const clash = await db.query(
+      'SELECT 1 FROM class_students WHERE class_id = $1 AND upper(ra) = upper($2) AND user_id <> $3', [target.id, student.ra, student.id]);
+    if (clash.rowCount) throw new HttpError(409, 'ra_in_use');
+    await db.query(
+      `INSERT INTO class_students (class_id, user_id, display_name, ra) VALUES ($1, $2, $3, $4) ON CONFLICT (class_id, user_id) DO NOTHING`,
+      [target.id, student.id, student.full_name, student.ra]);
+    if (from && from.id !== target.id) await db.query('DELETE FROM class_students WHERE class_id = $1 AND user_id = $2', [from.id, student.id]);
+  });
+  await audit(c, { actor: teacher, target: student, tenant: tenantId, action: from ? 'student_moved' : 'student_enrolled',
+    details: { class: target.name, ...(from ? { from_class: from.name } : {}) } });
+  return c.json({ ok: true });
+});
+
+api.delete('/admin/students/:id/classes/:classId', async c => {
+  const { teacher, student, tenantId } = await requireStudentAccess(c, c.req.param('id'));
+  const target = await classInTenant(c.req.param('classId'), tenantId);
+  if (!target) throw new HttpError(404, 'class_not_found');
+  await asOwner(db => db.query('DELETE FROM class_students WHERE class_id = $1 AND user_id = $2', [target.id, student.id]));
+  await audit(c, { actor: teacher, target: student, tenant: tenantId, action: 'student_unenrolled', details: { class: target.name } });
+  return c.json({ ok: true });
+});
+
+/** Trilha de auditoria da instituição (ações de professores e dos alunos dela). */
+api.get('/admin/audit', async c => {
+  const tenantId = c.req.query('tenant_id');
+  await requireMember(c, tenantId);
+  const student = c.req.query('user_id');
+  return c.json(await asOwner(db => db.query(
+    `SELECT a.id, a.at, a.action, a.actor_name, a.target_name, a.target_user_id, a.details
+     FROM audit_log a
+     WHERE (a.tenant_id = $1 OR a.target_user_id IN (
+              SELECT cs.user_id FROM class_students cs JOIN classes c ON c.id = cs.class_id WHERE c.tenant_id = $1))
+       AND ($2::uuid IS NULL OR a.target_user_id = $2::uuid)
+     ORDER BY a.at DESC LIMIT 500`, [tenantId, student || null]).then(r => r.rows)));
 });

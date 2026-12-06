@@ -1,4 +1,6 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import LateJoinRequests from '@/components/LateJoinRequests';
+import { QuizPlayer, fetchQuizPlayers, usePolling } from '@/lib/liveQuizService';
 import { useNavigate } from 'react-router-dom';
 import { useGame } from '@/context/GameContext';
 import { Button } from '@/components/ui/button';
@@ -14,6 +16,12 @@ import AppHeader from '@/components/AppHeader';
 const GamePage = () => {
   const navigate = useNavigate();
   const { game, resetGame } = useGame();
+  const [players, setPlayers] = useState<QuizPlayer[]>([]);
+  const loadPlayers = useCallback(() => {
+    if (game.liveSessionId) fetchQuizPlayers(game.liveSessionId).then(setPlayers).catch(() => {});
+  }, [game.liveSessionId]);
+  // Quiz da turma: verifica se chegou aluno atrasado pedindo para entrar.
+  usePolling(loadPlayers, 4000, !!game.liveSessionId);
 
   useEffect(() => {
     if (game.phase === 'setup' || game.statements.length === 0) navigate('/gamificacao');
@@ -43,6 +51,9 @@ const GamePage = () => {
           <RotateCcw className="w-3.5 h-3.5" /> Novo Jogo
         </Button>
       </AppHeader>
+      {game.liveSessionId && (
+        <LateJoinRequests sessionId={game.liveSessionId} players={players} teams={game.teams} onChange={loadPlayers} />
+      )}
       <div className="max-w-6xl mx-auto px-4 py-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0">
           <p className="sm:hidden mb-3 text-center font-display text-sm text-muted-foreground">

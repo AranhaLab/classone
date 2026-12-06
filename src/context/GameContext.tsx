@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import { GameState, Statement, Team, TeamRound } from '@/types/game';
 import { getDefaultTeamName } from '@/lib/teamStyles';
 
@@ -56,17 +56,34 @@ export const useGame = () => {
   return ctx;
 };
 
+/** Onde a partida por equipes fica salva no navegador. */
+export const GAME_STORAGE_KEY = 'classone.game';
+
 export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [game, setGame] = useState<GameState>({
-    teams: createDefaultTeams(4),
-    statements: [],
-    currentRound: -1,
-    phase: 'setup',
-    currentTeamIndex: 0,
-    currentBets: {},
-    currentAnswers: {},
-    liveSessionId: null,
+  // A partida fica salva no navegador: recarregar a página ou sair e voltar continua de onde parou.
+  // Só zera ao clicar em "Novo jogo" (resetGame).
+  const [game, setGame] = useState<GameState>(() => {
+    const blank: GameState = {
+      teams: createDefaultTeams(4),
+      statements: [],
+      currentRound: -1,
+      phase: 'setup',
+      currentTeamIndex: 0,
+      currentBets: {},
+      currentAnswers: {},
+      liveSessionId: null,
+    };
+    try {
+      const saved = JSON.parse(localStorage.getItem(GAME_STORAGE_KEY) || 'null');
+      return saved && Array.isArray(saved.teams) && Array.isArray(saved.statements) ? { ...blank, ...saved } : blank;
+    } catch {
+      return blank;
+    }
   });
+
+  useEffect(() => {
+    try { localStorage.setItem(GAME_STORAGE_KEY, JSON.stringify(game)); } catch { /* cheio ou bloqueado */ }
+  }, [game]);
 
   const setStatements = useCallback((statements: Statement[]) => {
     setGame(prev => ({ ...prev, statements }));

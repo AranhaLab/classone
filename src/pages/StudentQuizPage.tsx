@@ -182,6 +182,19 @@ const StudentQuizView = () => {
     </div>
   );
 
+  // ---------- Chegou atrasado: aguarda o professor aceitar ----------
+  if (state.me.pending && state.status !== 'finished') {
+    return shell(card(
+      <div className="flex flex-col items-center gap-3 py-4 text-center">
+        <Loader2 className="w-10 h-10 animate-spin text-primary" />
+        <p className="font-display text-xl font-bold">O quiz já começou</p>
+        <p className="text-sm text-muted-foreground">
+          Pedimos ao professor para liberar sua entrada.{state.mode === 'team' ? ' Quando ele aceitar, o sistema escolhe sua equipe.' : ' Quando ele aceitar, você responde a partir da pergunta atual.'}
+        </p>
+      </div>,
+    ));
+  }
+
   // ---------- Por equipe ----------
   if (state.mode === 'team') {
     const team = state.me.team_idx !== null ? state.teams[state.me.team_idx] : null;

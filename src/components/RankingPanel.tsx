@@ -14,9 +14,9 @@ const RankingPanel = () => {
   useEffect(() => {
     if (!game.liveSessionId) return;
     let alive = true;
-    const load = () => fetchQuizPlayers(game.liveSessionId!).then(p => { if (alive) setPlayers(p); }).catch(() => {});
+    const load = () => fetchQuizPlayers(game.liveSessionId!).then(p => { if (alive) setPlayers(p.filter(x => !x.pending)); }).catch(() => {});
     load();
-    const timer = setInterval(load, 20000);
+    const timer = setInterval(load, 5000);
     return () => { alive = false; clearInterval(timer); };
   }, [game.liveSessionId]);
 
