@@ -89,6 +89,8 @@ const QuizList = ({ classId, classes = [] }: Props) => {
         mode,
         statements: quiz.statements,
         teams: mode === 'team' ? quiz.team_names : [],
+        graded: quiz.graded,
+        max_score: quiz.max_score,
       });
       if (mode === 'team') {
         loadTeams(quiz.team_names);

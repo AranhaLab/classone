@@ -35,6 +35,9 @@ const SetupPage = () => {
   const [editingTeam, setEditingTeam] = useState<number | null>(null);
   const [teamNameInput, setTeamNameInput] = useState('');
   const [quizTitle, setQuizTitle] = useState(editQuiz?.title || '');
+  const [graded, setGraded] = useState<boolean>(editQuiz?.graded ?? true);
+  const [maxScore, setMaxScore] = useState<string>(String(editQuiz?.max_score ?? 10));
+  const grade = { graded, max_score: Number(maxScore) > 0 ? Number(maxScore) : 10 };
   const [saving, setSaving] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [pointsDialogOpen, setPointsDialogOpen] = useState(false);
@@ -103,6 +106,7 @@ const SetupPage = () => {
         mode: liveMode,
         statements,
         teams: liveMode === 'team' ? game.teams.map(t => t.name) : [],
+        ...grade,
       });
       if (liveMode === 'team') {
         setStatements(statements);
@@ -144,10 +148,10 @@ const SetupPage = () => {
       const teamNames = game.teams.map(t => t.name);
       const linkedClass = classId === NO_CLASS ? null : classId;
       if (editQuiz) {
-        await updateQuiz(editQuiz.id, linkedClass, title, statements, teamNames);
+        await updateQuiz(editQuiz.id, linkedClass, title, statements, teamNames, grade);
         toast({ title: 'Quiz atualizado com sucesso!' });
       } else {
-        await saveQuiz(tenant.id, linkedClass, title, statements, teamNames);
+        await saveQuiz(tenant.id, linkedClass, title, statements, teamNames, grade);
         toast({ title: 'Quiz salvo com sucesso!' });
       }
       navigate(backTo);
@@ -219,6 +223,34 @@ const SetupPage = () => {
             );
           })}
         </div>
+        {/* Nota */}
+        {classId !== NO_CLASS && (
+          <div className="rounded-xl border border-border bg-card p-5 mb-6">
+            <h2 className="font-display text-sm text-primary mb-3">Haverá associação de nota?</h2>
+            <div className="flex gap-2" role="radiogroup" aria-label="Vale nota">
+              {[{ v: true, label: 'Sim, vale nota' }, { v: false, label: 'Não, só diversão' }].map(o => (
+                <button key={String(o.v)} type="button" role="radio" aria-checked={graded === o.v} onClick={() => setGraded(o.v)}
+                  className={`flex-1 rounded-lg border-2 px-3 py-2 text-sm font-semibold ${graded === o.v ? 'border-primary bg-primary text-[#313841]' : 'border-border hover:border-primary/60'}`}>
+                  {o.label}
+                </button>
+              ))}
+            </div>
+            {graded && (
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <Label htmlFor="quiz-max-score" className="text-sm">{mode === 'team' ? 'Nota da equipe vencedora' : 'Nota máxima (acertou tudo)'}</Label>
+                <Input id="quiz-max-score" type="number" min={0.5} step={0.5} value={maxScore} onChange={e => setMaxScore(e.target.value)} className="w-24 bg-background" />
+              </div>
+            )}
+            <p className="mt-2 text-xs text-muted-foreground">
+              {!graded
+                ? 'A partida não lança nota na turma.'
+                : mode === 'team'
+                  ? `Cada integrante da equipe vencedora recebe ${grade.max_score}. As outras equipes recebem proporcional aos pontos (ex.: metade dos pontos da vencedora = ${grade.max_score / 2}). A nota entra nas notas da turma.`
+                  : `Nota = acertos ÷ perguntas × ${grade.max_score}. Entra nas notas da turma.`}
+            </p>
+          </div>
+        )}
+
         {classId === NO_CLASS && (
           <p className="-mt-3 mb-6 text-xs text-muted-foreground">
             {mode === 'individual'

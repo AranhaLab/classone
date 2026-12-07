@@ -22,6 +22,7 @@ export interface QuizSession {
   teams: QuizTeam[];
   impostor_enabled: boolean;
   max_score: number;
+  graded?: boolean;
   round_seconds: number;
   status: QuizStatus;
   current_round: number;
@@ -120,6 +121,7 @@ export async function createQuizSession(input: {
   teams?: string[];
   impostor_enabled?: boolean;
   max_score?: number;
+  graded?: boolean;
   round_seconds?: number;
 }): Promise<QuizSession> {
   const data = await api.post('/quiz-sessions', {
@@ -132,6 +134,7 @@ export async function createQuizSession(input: {
     teams: (input.teams || []).map((name, idx) => ({ idx, name })),
     impostor_enabled: input.impostor_enabled ?? false,
     max_score: input.max_score ?? 10,
+    graded: input.graded ?? true,
     round_seconds: input.round_seconds ?? 60,
   });
   return normalizeSession(data);
@@ -141,7 +144,7 @@ export async function fetchQuizSession(id: string): Promise<QuizSession> {
   return normalizeSession(await api.get(`/quiz-sessions/${id}`));
 }
 
-export async function updateQuizSession(id: string, patch: Partial<Pick<QuizSession, 'impostor_enabled' | 'max_score' | 'round_seconds' | 'teams'>>) {
+export async function updateQuizSession(id: string, patch: Partial<Pick<QuizSession, 'impostor_enabled' | 'max_score' | 'round_seconds' | 'teams' | 'graded'>>) {
   await api.patch(`/quiz-sessions/${id}`, patch);
 }
 

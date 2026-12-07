@@ -155,12 +155,16 @@ const LiveQuizHostPage = () => {
                     onChange={e => setSetting({ round_seconds: Math.min(600, Math.max(10, Number(e.target.value) || 60)) })}
                     className="w-28 bg-background" />
                 </div>
+                {session.graded === false ? (
+                  <span className="self-end rounded-full bg-secondary px-3 py-1 text-xs">Sem nota (só diversão)</span>
+                ) : (
                 <div className="space-y-1.5">
                   <Label htmlFor="q-max">Nota máxima</Label>
                   <Input id="q-max" type="number" min={1} step={0.5} value={session.max_score}
                     onChange={e => Number(e.target.value) > 0 && setSetting({ max_score: Number(e.target.value) })}
                     className="w-24 bg-background" />
                 </div>
+                )}
                 <p className="flex-1 min-w-[12rem] text-xs text-muted-foreground">
                   {total} pergunta{total === 1 ? '' : 's'}. Nota = acertos ÷ perguntas × nota máxima. O ranking também conta a velocidade.
                 </p>
@@ -264,7 +268,7 @@ const LiveQuizHostPage = () => {
               <p className="font-display text-2xl font-bold">Quiz encerrado</p>
               <p className="text-sm text-muted-foreground">As notas já estão no quadro de notas da turma, no XP e no ranking.</p>
             </div>
-            <SpeedRanking rows={board} total={total} maxScore={session.max_score} showGrade />
+            <SpeedRanking rows={board} total={total} maxScore={session.max_score} showGrade={session.graded !== false} />
             <div className="flex justify-center">
               <Button onClick={() => navigate(backTo)} className="gap-2"><ArrowLeft className="w-4 h-4" /> Voltar para a turma</Button>
             </div>

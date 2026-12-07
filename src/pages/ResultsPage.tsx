@@ -104,7 +104,9 @@ const ResultsPage = () => {
             <h2 className="mb-3 flex items-center gap-2 font-display font-bold">
               <GraduationCap className="w-5 h-5 text-primary" /> Notas lançadas na turma
             </h2>
-            {gradeError ? (
+            {grades && grades.length > 0 && grades.every(g => g.score === null) ? (
+              <p className="text-sm text-muted-foreground">Este quiz não vale nota: nenhuma nota foi lançada na turma.</p>
+            ) : gradeError ? (
               <p className="text-sm text-danger">{gradeError}</p>
             ) : !grades ? (
               <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> Lançando notas…</p>

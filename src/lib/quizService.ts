@@ -8,6 +8,10 @@ export interface SavedQuiz {
   title: string;
   statements: Statement[];
   team_names: string[];
+  /** Vale nota? */
+  graded: boolean;
+  /** Nota da equipe vencedora (equipe) ou nota máxima (individual). */
+  max_score: number;
   created_at: string;
 }
 
@@ -15,10 +19,14 @@ const parse = (q: any): SavedQuiz => ({
   ...q,
   statements: typeof q.statements === 'string' ? JSON.parse(q.statements) : q.statements,
   team_names: typeof q.team_names === 'string' ? JSON.parse(q.team_names) : q.team_names,
+  graded: q.graded ?? true,
+  max_score: Number(q.max_score ?? 10),
 });
 
-export async function saveQuiz(tenantId: string, classId: string | null, title: string, statements: Statement[], teamNames: string[]): Promise<SavedQuiz> {
-  return parse(await api.post('/quizzes', { tenant_id: tenantId, class_id: classId, title, statements, team_names: teamNames }));
+export interface QuizGrade { graded: boolean; max_score: number }
+
+export async function saveQuiz(tenantId: string, classId: string | null, title: string, statements: Statement[], teamNames: string[], grade: QuizGrade): Promise<SavedQuiz> {
+  return parse(await api.post('/quizzes', { tenant_id: tenantId, class_id: classId, title, statements, team_names: teamNames, ...grade }));
 }
 
 export async function fetchQuizzes(tenantId: string, classId?: string): Promise<SavedQuiz[]> {
@@ -26,8 +34,8 @@ export async function fetchQuizzes(tenantId: string, classId?: string): Promise<
   return (data || []).map(parse);
 }
 
-export async function updateQuiz(id: string, classId: string | null, title: string, statements: Statement[], teamNames: string[]): Promise<SavedQuiz> {
-  return parse(await api.patch(`/quizzes/${id}`, { class_id: classId, title, statements, team_names: teamNames }));
+export async function updateQuiz(id: string, classId: string | null, title: string, statements: Statement[], teamNames: string[], grade: QuizGrade): Promise<SavedQuiz> {
+  return parse(await api.patch(`/quizzes/${id}`, { class_id: classId, title, statements, team_names: teamNames, ...grade }));
 }
 
 export async function deleteQuiz(id: string): Promise<void> {

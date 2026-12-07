@@ -173,6 +173,9 @@ const TeamLobbyPage = () => {
               {showImpostors ? <><EyeOff className="w-3.5 h-3.5" /> Ocultar impostores</> : <><Eye className="w-3.5 h-3.5" /> Escolher impostores</>}
             </Button>
           )}
+          {session.graded === false ? (
+            <span className="rounded-full bg-secondary px-3 py-1 text-xs">Sem nota (só diversão)</span>
+          ) : (
           <div className="flex items-center gap-2">
             <Label htmlFor="max-score" className="text-sm">Nota da vencedora</Label>
             <Input
@@ -185,6 +188,7 @@ const TeamLobbyPage = () => {
               className="w-20 bg-background"
             />
           </div>
+          )}
         </div>
 
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">

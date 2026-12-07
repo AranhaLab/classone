@@ -366,13 +366,13 @@ api.post('/quizzes', async c => {
   requireUser(c);
   const b = await body(c);
   return c.json(await one(c,
-    'INSERT INTO quizzes (tenant_id, class_id, title, statements, team_names) VALUES ($1, $2, $3, $4, $5) RETURNING *',
-    [b.tenant_id, b.class_id ?? null, b.title, JSON.stringify(b.statements ?? []), JSON.stringify(b.team_names ?? [])]));
+    'INSERT INTO quizzes (tenant_id, class_id, title, statements, team_names, graded, max_score) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *',
+    [b.tenant_id, b.class_id ?? null, b.title, JSON.stringify(b.statements ?? []), JSON.stringify(b.team_names ?? []), b.graded ?? true, b.max_score ?? 10]));
 });
 
 api.patch('/quizzes/:id', async c => {
   requireUser(c);
-  const s = setClause(await body(c), ['class_id', 'title', 'statements', 'team_names'], 2);
+  const s = setClause(await body(c), ['class_id', 'title', 'statements', 'team_names', 'graded', 'max_score'], 2);
   return c.json(await one(c, `UPDATE quizzes SET ${s.sql} WHERE id = $1 RETURNING *`, [c.req.param('id'), ...s.values]));
 });
 
@@ -388,10 +388,10 @@ api.post('/quiz-sessions', async c => {
   const userId = requireUser(c);
   const b = await body(c);
   return c.json(await one(c,
-    `INSERT INTO quiz_sessions (tenant_id, class_id, quiz_id, title, mode, statements, teams, impostor_enabled, max_score, round_seconds, created_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
+    `INSERT INTO quiz_sessions (tenant_id, class_id, quiz_id, title, mode, statements, teams, impostor_enabled, max_score, round_seconds, created_by, graded)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
     [b.tenant_id, b.class_id, b.quiz_id ?? null, b.title, b.mode, JSON.stringify(b.statements ?? []), JSON.stringify(b.teams ?? []),
-      b.impostor_enabled ?? false, b.max_score ?? 10, b.round_seconds ?? 60, userId]));
+      b.impostor_enabled ?? false, b.max_score ?? 10, b.round_seconds ?? 60, userId, b.graded ?? true]));
 });
 
 /** Quizzes ao vivo ainda abertos (sala ou em andamento), para retomar. */
@@ -419,7 +419,7 @@ api.get('/quiz-sessions/:id', async c => {
 
 api.patch('/quiz-sessions/:id', async c => {
   requireUser(c);
-  const s = setClause(await body(c), ['impostor_enabled', 'max_score', 'round_seconds', 'teams'], 2);
+  const s = setClause(await body(c), ['impostor_enabled', 'max_score', 'round_seconds', 'teams', 'graded'], 2);
   await rows(c, `UPDATE quiz_sessions SET ${s.sql} WHERE id = $1`, [c.req.param('id'), ...s.values]);
   return c.json({ ok: true });
 });
