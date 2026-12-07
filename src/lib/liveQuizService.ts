@@ -283,3 +283,6 @@ export const fetchOpenQuizSessions = (tenantId: string, classId?: string) =>
   api.get<OpenQuizSession[]>(`/quiz-sessions${qs({ tenant_id: tenantId, class_id: classId })}`);
 
 export const abandonQuizSession = (id: string) => quizControl(id, 'finish');
+
+/** Cancela e apaga um quiz ao vivo que ainda não terminou. */
+export const deleteQuizSession = (id: string) => api.del(`/quiz-sessions/${id}`);

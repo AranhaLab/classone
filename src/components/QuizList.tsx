@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Edit2, Loader2, Plus, Trash2, Trophy, User, Users, Play, RotateCcw } from 'lucide-react';
-import { OpenQuizSession, QuizMode, abandonQuizSession, createQuizSession, fetchOpenQuizSessions } from '@/lib/liveQuizService';
+import { Edit2, Loader2, Plus, Trash2, Trophy, User, Users, Play } from 'lucide-react';
+import { OpenQuizSession, QuizMode, abandonQuizSession, createQuizSession, deleteQuizSession, fetchOpenQuizSessions } from '@/lib/liveQuizService';
 import { Button } from '@/components/ui/button';
 import EmptyState from '@/components/EmptyState';
 import { useAuth } from '@/context/AuthContext';
@@ -40,8 +40,30 @@ const QuizList = ({ classId, classes = [] }: Props) => {
 
   // Partida por equipes salva neste navegador e ainda não terminada.
   const localGame = game.phase !== 'setup' && game.statements.length > 0 && (game.phase !== 'finished' || !!game.editing);
-  // Quizzes ao vivo abertos no servidor (os por equipe em andamento só retomam pelo navegador que os conduz).
-  const openShown = open.filter(s => s.mode === 'individual' || s.status === 'lobby');
+  // Quizzes ao vivo abertos no servidor. O por equipe em andamento que este navegador conduz já aparece no card local.
+  const openShown = open.filter(s => !(localGame && s.id === game.liveSessionId));
+  const resumable = (s: OpenQuizSession) => s.mode === 'individual' || s.status === 'lobby';
+
+  const removeSession = async (s: OpenQuizSession) => {
+    if (!confirm(`Excluir o quiz "${s.title}"? A sala/partida é cancelada e ninguém recebe nota.`)) return;
+    try {
+      await deleteQuizSession(s.id);
+      setOpen(prev => prev.filter(x => x.id !== s.id));
+      toast({ title: 'Quiz excluído' });
+    } catch (err) {
+      toast({ title: friendlyError(err, 'Não foi possível excluir'), variant: 'destructive' });
+    }
+  };
+
+  const discardLocal = async () => {
+    if (!confirm('Descartar a partida por equipes em andamento?')) return;
+    const id = game.liveSessionId;
+    resetGame();
+    if (id) {
+      await deleteQuizSession(id).catch(() => {});
+      setOpen(prev => prev.filter(x => x.id !== id));
+    }
+  };
 
   const classById = useMemo(() => new Map(classes.map(c => [c.id, c])), [classes]);
 
@@ -108,8 +130,8 @@ const QuizList = ({ classId, classes = [] }: Props) => {
                 <p className="text-xs text-muted-foreground">Rodada {Math.max(1, game.currentRound + 1)} de {game.statements.length} · {game.teams.map(t => `${t.name} ${t.points}`).join(' · ')}</p>
               </div>
               <Button size="sm" onClick={() => navigate('/game')} className="gap-1"><Play className="h-3.5 w-3.5" /> Continuar</Button>
-              <Button size="sm" variant="ghost" className="gap-1" onClick={() => confirm('Descartar a partida em andamento e começar do zero?') && resetGame()}>
-                <RotateCcw className="h-3.5 w-3.5" /> Novo jogo
+              <Button size="sm" variant="ghost" className="gap-1 text-danger hover:text-danger" onClick={discardLocal}>
+                <Trash2 className="h-3.5 w-3.5" /> Excluir
               </Button>
             </div>
           )}
@@ -123,9 +145,13 @@ const QuizList = ({ classId, classes = [] }: Props) => {
                   {!classId && classById.get(s.class_id) ? ` · ${classById.get(s.class_id)!.name}` : ''}
                 </p>
               </div>
-              <Button size="sm" className="gap-1" onClick={() => navigate(s.mode === 'team' ? `/jogo/sala/${s.id}` : `/quiz-ao-vivo/${s.id}`)}>
-                <Play className="h-3.5 w-3.5" /> Continuar
-              </Button>
+              {resumable(s) ? (
+                <Button size="sm" className="gap-1" onClick={() => navigate(s.mode === 'team' ? `/jogo/sala/${s.id}` : `/quiz-ao-vivo/${s.id}`)}>
+                  <Play className="h-3.5 w-3.5" /> Continuar
+                </Button>
+              ) : (
+                <span className="text-[11px] text-muted-foreground">aberta em outro navegador</span>
+              )}
               {s.mode === 'individual' && s.status === 'running' && (
                 <Button size="sm" variant="ghost" onClick={async () => {
                   if (!confirm('Encerrar este quiz agora? As notas são lançadas com as respostas dadas até aqui.')) return;
@@ -133,6 +159,9 @@ const QuizList = ({ classId, classes = [] }: Props) => {
                   setOpen(prev => prev.filter(x => x.id !== s.id));
                 }}>Encerrar</Button>
               )}
+              <Button size="sm" variant="ghost" className="gap-1 text-danger hover:text-danger" onClick={() => removeSession(s)}>
+                <Trash2 className="h-3.5 w-3.5" /> Excluir
+              </Button>
             </div>
           ))}
         </div>

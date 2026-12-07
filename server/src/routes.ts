@@ -403,6 +403,15 @@ api.get('/quiz-sessions', async c => {
      ORDER BY created_at DESC LIMIT 20`, [c.req.query('tenant_id'), c.req.query('class_id') || null]));
 });
 
+/** Exclui um quiz ao vivo que não terminou (cancela a sala ou a partida). Quiz finalizado vira atividade e fica. */
+api.delete('/quiz-sessions/:id', async c => {
+  requireUser(c);
+  const s = await one(c, 'SELECT id, status FROM quiz_sessions WHERE id = $1', [c.req.param('id')]);
+  if (s.status === 'finished') throw new HttpError(400, 'quiz_finished');
+  await rows(c, 'DELETE FROM quiz_sessions WHERE id = $1', [s.id]);
+  return c.json({ ok: true });
+});
+
 api.get('/quiz-sessions/:id', async c => {
   requireUser(c);
   return c.json(await one(c, 'SELECT * FROM quiz_sessions WHERE id = $1', [c.req.param('id')]));

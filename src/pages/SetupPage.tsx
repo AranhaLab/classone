@@ -30,13 +30,8 @@ const SetupPage = () => {
   const { game, setStatements, startGame, updateTeamName, updateTeamPoints, addTeam, removeTeam, setLiveSession } = useGame();
   const [mode, setMode] = useState<QuizMode>(((location.state as any)?.mode as QuizMode) || 'team');
   const [creating, setCreating] = useState(false);
-  const [items, setItems] = useState<Statement[]>(
-    editQuiz
-      ? editQuiz.statements
-      : game.statements.length > 0
-        ? game.statements
-        : []
-  );
+  // Novo quiz começa zerado; só "Editar" traz as afirmações de um quiz salvo.
+  const [items, setItems] = useState<Statement[]>(editQuiz ? editQuiz.statements : []);
   const [editingTeam, setEditingTeam] = useState<number | null>(null);
   const [teamNameInput, setTeamNameInput] = useState('');
   const [quizTitle, setQuizTitle] = useState(editQuiz?.title || '');
