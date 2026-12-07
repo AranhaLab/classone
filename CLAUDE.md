@@ -139,6 +139,7 @@ As migrações ficam em `server/db/migrations` e a API aplica as pendentes ao su
 10. `0010_lgpd_auditoria.sql`: `app.users.terms_version/terms_accepted_at/updated_at`, `tenants.kind` (faculdade, escola...) e tabela `audit_log` (só a API grava; RLS: o próprio usuário e membros da instituição leem).
 11. `0011_quiz_atrasados.sql`: `quiz_players.pending`. Quem entra com o quiz em andamento fica pendente até o professor aceitar (não responde nem entra no ranking); ao finalizar, pendentes saem sem nota.
 12. `0012_quiz_nota_opcional.sql`: `quizzes.graded/max_score` e `quiz_sessions.graded`. Quiz sem nota: um trigger apaga a atividade gerada ao finalizar.
+13. `0013_quiz_so_vencedora.sql`: `finish_team_quiz` dá a nota só à equipe vencedora (impostor mantém a regra).
 
 Migração nova: crie `NNNN_nome.sql` na pasta. Tabela nova precisa de `GRANT ... TO app_user` e RLS; função nova precisa de `GRANT EXECUTE` (o padrão de `PUBLIC` foi revogado só para as funções que já existiam, então revogue também nas novas).
 
@@ -177,12 +178,12 @@ Migração nova: crie `NNNN_nome.sql` na pasta. Tabela nova precisa de `GRANT ..
   - Toda alteração de dados de aluno, login, cadastro e troca de senha vai para `audit_log` (função `audit` em `routes.ts`).
 - **Partida por equipes salva no navegador** (`localStorage` `classone.game`): recarregar ou sair e voltar continua; só zera em "Novo jogo". A aba Gamificação mostra "em andamento" (local e quizzes ao vivo abertos, `GET /api/quiz-sessions`).
 - **Turmas**: editar (nome, disciplina, ano), arquivar/reativar e excluir pelo lápis no card da lista ou em "Editar turma" dentro dela (`ClassEditDialog`). Excluir pede o nome da turma, apaga tudo dela em cascata (as contas dos alunos ficam) e vai para a auditoria.
-- **Vale nota?** Na configuração do quiz (só com turma): sim/não e o valor. Por equipe, cada integrante da vencedora recebe o valor; as outras, proporcional aos pontos. Individual: acertos ÷ perguntas × valor.
+- **Vale nota?** Na configuração do quiz (só com turma): sim/não e o valor. Por equipe, só a vencedora pontua: cada integrante recebe o valor (empate no topo: todas as empatadas); as outras ficam com 0 (`0013`). Individual: acertos ÷ perguntas × valor.
 - **Aluno atrasado**: aviso para o professor (`LateJoinRequests`); ao aceitar, o sistema escolhe a equipe com menos alunos, depois a com menos pontos, depois sorteio (`pickTeamForLateJoiner`).
 - **Quiz ao vivo** (`src/lib/liveQuizService.ts`), só para quiz ligado a turma:
   - Atualização por polling (1,5–2 s), não realtime.
   - O resultado vira uma atividade fechada (`kind` de quiz) com uma entrega por aluno. Assim entra sozinho em notas, XP e ranking. Essas linhas não abrem editor nem correção.
-  - **Por equipe**: o professor monta as equipes na sala (busca por nome/RA na lista da turma, "Distribuir alunos") ou os alunos leem o QR da equipe. O jogo roda no telão como antes. Nota da equipe = pontos ÷ pontos da vencedora × nota máxima.
+  - **Por equipe**: o professor monta as equipes na sala (busca por nome/RA na lista da turma, "Distribuir alunos") ou os alunos leem o QR da equipe. O jogo roda no telão como antes. Nota: cada integrante da equipe vencedora recebe a nota máxima; as outras, 0.
   - **Impostor** (flag por partida na sala, um por equipe, escolhido pelo professor):
     - só o professor sabe quem é: o celular do aluno não recebe essa informação (`quiz_state` não devolve `is_impostor`);
     - na sala, que costuma estar projetada, as marcações ficam ocultas até o professor clicar em "Escolher impostores";

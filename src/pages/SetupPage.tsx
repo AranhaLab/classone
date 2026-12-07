@@ -245,7 +245,7 @@ const SetupPage = () => {
               {!graded
                 ? 'A partida não lança nota na turma.'
                 : mode === 'team'
-                  ? `Cada integrante da equipe vencedora recebe ${grade.max_score}. As outras equipes recebem proporcional aos pontos (ex.: metade dos pontos da vencedora = ${grade.max_score / 2}). A nota entra nas notas da turma.`
+                  ? `Cada integrante da equipe vencedora recebe ${grade.max_score} (empate no 1º lugar: todas as empatadas recebem). As outras equipes ficam com 0. A nota entra nas notas da turma.`
                   : `Nota = acertos ÷ perguntas × ${grade.max_score}. Entra nas notas da turma.`}
             </p>
           </div>
