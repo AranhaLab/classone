@@ -175,6 +175,7 @@ Migração nova: crie `NNNN_nome.sql` na pasta. Tabela nova precisa de `GRANT ..
   - Professor: `/alunos` lista os alunos da instituição (RA exato acha quem não tem turma), ficha com correção de nome/RA, redefinição de senha, adicionar/trocar/tirar de turma e histórico; aba Auditoria. `/configuracoes`: perfil, senha, nome e tipo da instituição (só `owner`/`admin`).
   - Toda alteração de dados de aluno, login, cadastro e troca de senha vai para `audit_log` (função `audit` em `routes.ts`).
 - **Partida por equipes salva no navegador** (`localStorage` `classone.game`): recarregar ou sair e voltar continua; só zera em "Novo jogo". A aba Gamificação mostra "em andamento" (local e quizzes ao vivo abertos, `GET /api/quiz-sessions`).
+- **Turmas**: editar (nome, disciplina, ano), arquivar/reativar e excluir pelo lápis no card da lista ou em "Editar turma" dentro dela (`ClassEditDialog`). Excluir pede o nome da turma, apaga tudo dela em cascata (as contas dos alunos ficam) e vai para a auditoria.
 - **Aluno atrasado**: aviso para o professor (`LateJoinRequests`); ao aceitar, o sistema escolhe a equipe com menos alunos, depois a com menos pontos, depois sorteio (`pickTeamForLateJoiner`).
 - **Quiz ao vivo** (`src/lib/liveQuizService.ts`), só para quiz ligado a turma:
   - Atualização por polling (1,5–2 s), não realtime.
