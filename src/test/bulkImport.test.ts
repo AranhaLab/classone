@@ -69,4 +69,32 @@ c) GROUP BY`);
     expect(r.items).toHaveLength(0);
     expect(r.errors[0]).toMatch(/Pergunta 1/);
   });
+
+  it('lê o formato dos prompts com contexto e afirmação explícita', () => {
+    const st = parseStatements(`1. Uma empresa de delivery coleta nome, endereço e telefone dos clientes para realizar as entregas. Sendo assim, podemos afirmar que esses dados são considerados dados pessoais.
+Resposta: Verdadeiro
+Justificativa: identificam a pessoa.
+
+2. Uma clínica guarda o tipo sanguíneo dos pacientes. Portanto, esse dado é apenas um dado pessoal comum.
+Resposta: Falso
+Justificativa: dado de saúde é sensível.`);
+    expect(st.items).toHaveLength(2);
+    expect(st.items[0].text).toContain('Sendo assim, podemos afirmar');
+    expect(st.items[1].isTrue).toBe(false);
+
+    const q = parseQuestions(`1. Um app de academia usa a biometria do aluno para liberar a catraca. Nesse caso, que tipo de dado é a biometria?
+A) Dado anônimo
+B) Dado pessoal sensível
+C) Dado público
+D) Dado agregado
+Resposta: B
+Justificativa: biometria é dado sensível.
+
+2. Um site pede o e-mail para enviar a newsletter. Sendo assim, podemos afirmar que o e-mail é um dado pessoal.
+Resposta: Verdadeiro`);
+    expect(q.items).toHaveLength(2);
+    expect(q.items[0].prompt).toContain('que tipo de dado');
+    expect(q.items[0].options).toHaveLength(4);
+    expect(q.items[1].options).toEqual(['Verdadeiro', 'Falso']);
+  });
 });

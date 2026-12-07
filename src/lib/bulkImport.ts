@@ -228,20 +228,39 @@ export function parseQuestions(text: string): ParseResult<ParsedQuestion> {
 
 /** Prompt pronto para pedir a lista a uma IA já no formato que o leitor entende. */
 export const STATEMENTS_PROMPT = `Crie [QUANTIDADE] afirmações de verdadeiro ou falso sobre [TEMA] para alunos de [NÍVEL].
-Misture afirmações verdadeiras e falsas. Responda somente com a lista, exatamente neste formato, sem texto antes ou depois:
+Misture afirmações verdadeiras e falsas. Você pode usar afirmações diretas ou pequenos casos práticos, como achar melhor para o assunto.
 
-1. Texto da afirmação
+Regras de clareza (obrigatórias):
+- O aluno precisa saber exatamente o que está julgando. Cada item tem UMA única afirmação para avaliar como verdadeira ou falsa.
+- Se usar um caso ou contexto, escreva primeiro o contexto e depois a afirmação explícita, ligada por "Sendo assim,", "Portanto," ou "Nesse caso,".
+  Ruim: "Uma empresa de delivery coleta nome, endereço e telefone dos clientes para realizar as entregas. Esses dados são considerados dados pessoais."
+  Bom: "Uma empresa de delivery coleta nome, endereço e telefone dos clientes para realizar as entregas. Sendo assim, podemos afirmar que esses dados são considerados dados pessoais."
+- Não misture duas ideias com "e"/"mas" quando uma for verdadeira e a outra falsa. Evite dupla negação e termos vagos ("às vezes", "geralmente") que deixem a resposta discutível.
+- A afirmação falsa deve ser falsa por um motivo claro, que a justificativa explica.
+- Escreva cada afirmação em um único parágrafo (sem quebrar linha).
+
+Responda somente com a lista, exatamente neste formato, sem texto antes ou depois:
+
+1. Contexto, se houver. Sendo assim, afirmação clara a ser julgada.
 Resposta: Verdadeiro
 Justificativa: explicação curta de por que é verdadeira ou falsa.
 
-2. Texto da afirmação
+2. Afirmação clara a ser julgada.
 Resposta: Falso
 Justificativa: explicação curta.`;
 
-export const QUESTIONS_PROMPT = `Crie [QUANTIDADE] perguntas de múltipla escolha sobre [TEMA] para alunos de [NÍVEL], com 4 alternativas cada e só uma correta.
+export const QUESTIONS_PROMPT = `Crie [QUANTIDADE] questões sobre [TEMA] para alunos de [NÍVEL].
+Use múltipla escolha (4 alternativas, só uma correta), verdadeiro ou falso, ou misture os dois tipos, como achar melhor para o assunto.
+
+Regras de clareza (obrigatórias):
+- O aluno precisa saber exatamente o que está sendo perguntado. Se houver contexto ou caso, escreva o contexto primeiro e termine o enunciado com a pergunta explícita (ex.: "Nesse caso, qual base legal da LGPD justifica esse tratamento?") ou, no verdadeiro ou falso, com a afirmação explícita ("Sendo assim, podemos afirmar que...").
+- Múltipla escolha: o enunciado termina em pergunta ou em comando claro ("Assinale a alternativa correta sobre..."). As alternativas respondem diretamente a essa pergunta, têm tamanho parecido, e só uma é correta sem margem para discussão. Evite "todas as anteriores" e "nenhuma das anteriores".
+- Verdadeiro ou falso: uma única afirmação por questão; não junte uma parte verdadeira com outra falsa; evite dupla negação.
+- Escreva o enunciado em um único parágrafo (sem quebrar linha).
+
 Responda somente com a lista, exatamente neste formato, sem texto antes ou depois:
 
-1. Enunciado da pergunta
+1. Contexto, se houver. Pergunta clara?
 A) alternativa
 B) alternativa
 C) alternativa
@@ -249,4 +268,8 @@ D) alternativa
 Resposta: B
 Justificativa: explicação curta.
 
-Para pergunta de verdadeiro ou falso, não coloque alternativas; use "Resposta: Verdadeiro" ou "Resposta: Falso".`;
+2. Contexto, se houver. Sendo assim, podemos afirmar que [afirmação clara].
+Resposta: Verdadeiro
+Justificativa: explicação curta.
+
+Na questão de verdadeiro ou falso, não coloque alternativas; use "Resposta: Verdadeiro" ou "Resposta: Falso".`;
