@@ -137,8 +137,8 @@ As migrações ficam em `server/db/migrations` e a API aplica as pendentes ao su
 8. `0008_regrade_quiz_equipe.sql`: `finish_team_quiz` chamado de novo recalcula as notas (correção de rodadas depois de terminar).
 9. `0009_quiz_velocidade.sql`: `quiz_answers.response_ms`, primeira resposta é final, `quiz_leaderboard` (10/7/4/2/1 para os 5 mais rápidos que acertam, 0,5 para os demais acertos).
 10. `0010_lgpd_auditoria.sql`: `app.users.terms_version/terms_accepted_at/updated_at`, `tenants.kind` (faculdade, escola...) e tabela `audit_log` (só a API grava; RLS: o próprio usuário e membros da instituição leem).
-12. `0012_quiz_nota_opcional.sql`: `quizzes.graded/max_score` e `quiz_sessions.graded`. Quiz sem nota: um trigger apaga a atividade gerada ao finalizar.
 11. `0011_quiz_atrasados.sql`: `quiz_players.pending`. Quem entra com o quiz em andamento fica pendente até o professor aceitar (não responde nem entra no ranking); ao finalizar, pendentes saem sem nota.
+12. `0012_quiz_nota_opcional.sql`: `quizzes.graded/max_score` e `quiz_sessions.graded`. Quiz sem nota: um trigger apaga a atividade gerada ao finalizar.
 
 Migração nova: crie `NNNN_nome.sql` na pasta. Tabela nova precisa de `GRANT ... TO app_user` e RLS; função nova precisa de `GRANT EXECUTE` (o padrão de `PUBLIC` foi revogado só para as funções que já existiam, então revogue também nas novas).
 
