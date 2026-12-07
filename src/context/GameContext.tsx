@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import { GameState, Statement, Team, TeamRound } from '@/types/game';
-import { getDefaultTeamName } from '@/lib/teamStyles';
+import { getDefaultTeamName, renameForColor } from '@/lib/teamStyles';
 
 /** Recalcula pontos e acertos do histórico a partir dos pontos iniciais. */
 function replay(teams: Team[], statements: Statement[], startPoints: Record<number, number>): Team[] {
@@ -19,6 +19,7 @@ function replay(teams: Team[], statements: Statement[], startPoints: Record<numb
 const createDefaultTeams = (count: number): Team[] =>
   Array.from({ length: count }, (_, i) => ({
     id: i + 1,
+    color: i,
     name: getDefaultTeamName(i),
     points: 100,
     history: [],
@@ -45,7 +46,8 @@ interface GameContextType {
   /** Liga a partida a uma sessão de quiz da turma (ou desliga com null). */
   setLiveSession: (id: string | null) => void;
   /** Recria as equipes com estes nomes (mantém pontos iniciais de 100). */
-  loadTeams: (names: string[]) => void;
+  loadTeams: (names: string[], colors?: (number | null | undefined)[]) => void;
+  updateTeamColor: (teamId: number, color: number) => void;
 }
 
 const GameContext = createContext<GameContextType | null>(null);
@@ -253,11 +255,18 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setGame(prev => ({ ...prev, liveSessionId: id }));
   }, []);
 
-  const loadTeams = useCallback((names: string[]) => {
+  const loadTeams = useCallback((names: string[], colors?: (number | null | undefined)[]) => {
     if (names.length < 2) return;
     setGame(prev => ({
       ...prev,
-      teams: names.slice(0, 8).map((name, i) => ({ id: i + 1, name: name || getDefaultTeamName(i), points: 100, history: [] })),
+      teams: names.slice(0, 8).map((name, i) => ({ id: i + 1, name: name || getDefaultTeamName(i), color: colors?.[i] ?? i, points: 100, history: [] })),
+    }));
+  }, []);
+
+  const updateTeamColor = useCallback((teamId: number, color: number) => {
+    setGame(prev => ({
+      ...prev,
+      teams: prev.teams.map(t => (t.id === teamId ? { ...t, color, name: renameForColor(t.name, color) } : t)),
     }));
   }, []);
 
@@ -283,9 +292,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setGame(prev => {
       if (prev.teams.length >= 8) return prev;
       const newId = Math.max(0, ...prev.teams.map(t => t.id)) + 1;
+      const used = new Set(prev.teams.map((t, i) => t.color ?? i));
+      const color = [0, 1, 2, 3, 4, 5, 6, 7].find(c => !used.has(c)) ?? prev.teams.length;
       const newTeam: Team = {
         id: newId,
-        name: getDefaultTeamName(prev.teams.length),
+        color,
+        name: getDefaultTeamName(color),
         points: 100,
         history: [],
       };
@@ -303,7 +315,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   return (
     <GameContext.Provider value={{
       game, setStatements, startGame, placeBet, submitAnswer,
-      revealResult, nextRound, resetGame, updateTeamName, updateTeamPoints, addTeam, removeTeam,
+      revealResult, nextRound, resetGame, updateTeamName, updateTeamColor, updateTeamPoints, addTeam, removeTeam,
       editAnswers, editRound, cancelEditRound, setLiveSession, loadTeams,
     }}>
       {children}

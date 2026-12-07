@@ -48,7 +48,7 @@ const RankingPanel = () => {
 
       <ol className="space-y-2">
         {ranked.map(({ team, idx }, i) => {
-          const style = getTeamStyle(idx);
+          const style = getTeamStyle(idx, game.teams[idx]?.color);
           const members = players.filter(p => p.team_idx === idx).sort((a, b) => a.display_name.localeCompare(b.display_name, 'pt-BR'));
           const expanded = isOpen(team.id);
           return (

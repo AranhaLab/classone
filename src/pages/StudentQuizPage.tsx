@@ -155,7 +155,7 @@ const StudentQuizView = () => {
             <p className="text-sm font-semibold">Escolha sua equipe</p>
             <div className="grid grid-cols-2 gap-2">
               {preview.teams.map(t => (
-                <button key={t.idx} onClick={() => join(t.idx)} className={`rounded-xl p-4 font-display font-bold shadow ${getTeamStyle(t.idx).card}`}>
+                <button key={t.idx} onClick={() => join(t.idx)} className={`rounded-xl p-4 font-display font-bold shadow ${getTeamStyle(t.idx, t.color).card}`}>
                   {t.name}
                 </button>
               ))}
@@ -201,7 +201,7 @@ const StudentQuizView = () => {
     return shell(
       <div className="space-y-4">
         {team && (
-          <div className={`rounded-2xl p-6 text-center shadow-lg ${getTeamStyle(team.idx).card}`}>
+          <div className={`rounded-2xl p-6 text-center shadow-lg ${getTeamStyle(team.idx, team.color).card}`}>
             <p className="text-sm opacity-80">Você está na</p>
             <p className="font-display text-3xl font-extrabold">{team.name}</p>
             <p className="mt-1 text-sm opacity-80">{state.me.display_name}</p>

@@ -25,7 +25,7 @@ const AnsweringPhase = () => {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {game.teams.map((team, idx) => {
-          const style = getTeamStyle(idx);
+          const style = getTeamStyle(idx, game.teams[idx]?.color);
           const answered = game.currentAnswers[team.id] !== undefined && game.currentAnswers[team.id] !== null;
           const bet = game.currentBets[team.id] || 0;
 

@@ -20,7 +20,7 @@ const GameHistory = ({ editable = true }: { editable?: boolean }) => {
             <tr className="text-muted-foreground">
               <th className="text-left py-1">#</th>
               {game.teams.map((t, idx) => (
-                <th key={t.id} className={`text-center py-1 ${getTeamStyle(idx).text}`}>
+                <th key={t.id} className={`text-center py-1 ${getTeamStyle(idx, game.teams[idx]?.color).text}`}>
                   {t.name.split(' ').slice(-1)[0]}
                 </th>
               ))}

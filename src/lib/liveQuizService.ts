@@ -8,6 +8,8 @@ export type QuizStatus = 'lobby' | 'running' | 'finished';
 export interface QuizTeam {
   idx: number;
   name: string;
+  /** Cor escolhida (índice da paleta). */
+  color?: number | null;
 }
 
 export interface QuizSession {
@@ -119,6 +121,7 @@ export async function createQuizSession(input: {
   mode: QuizMode;
   statements: Statement[];
   teams?: string[];
+  team_colors?: (number | null | undefined)[];
   impostor_enabled?: boolean;
   max_score?: number;
   graded?: boolean;
@@ -131,7 +134,7 @@ export async function createQuizSession(input: {
     title: input.title,
     mode: input.mode,
     statements: input.statements,
-    teams: (input.teams || []).map((name, idx) => ({ idx, name })),
+    teams: (input.teams || []).map((name, idx) => ({ idx, name, color: input.team_colors?.[idx] ?? idx })),
     impostor_enabled: input.impostor_enabled ?? false,
     max_score: input.max_score ?? 10,
     graded: input.graded ?? true,

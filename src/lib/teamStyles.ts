@@ -12,8 +12,19 @@ const TEAM_STYLES = [
   { card: 'bg-team-solid-8 text-team-on-8', border: 'border-team-8', text: 'text-team-8' },
 ];
 
-export function getTeamStyle(index: number) {
-  return TEAM_STYLES[index % TEAM_STYLES.length];
+/** Estilo da equipe. `color` é a cor escolhida (índice da paleta); sem ela, usa a posição da equipe. */
+export function getTeamStyle(index: number, color?: number | null) {
+  const i = color ?? index;
+  return TEAM_STYLES[((i % TEAM_STYLES.length) + TEAM_STYLES.length) % TEAM_STYLES.length];
+}
+
+/** Nome de cada cor da paleta (mesma ordem dos estilos). */
+export const TEAM_COLOR_NAMES = ['Azul', 'Verde', 'Laranja', 'Vermelha', 'Roxa', 'Ciano', 'Coral', 'Dourada'];
+export const TEAM_COLOR_COUNT = TEAM_STYLES.length;
+
+/** Se o nome ainda é um nome padrão ("Equipe Azul"), troca pelo nome da nova cor. */
+export function renameForColor(name: string, color: number) {
+  return DEFAULT_TEAM_NAMES.includes(name) ? DEFAULT_TEAM_NAMES[color % DEFAULT_TEAM_NAMES.length] : name;
 }
 
 const DEFAULT_TEAM_NAMES = [

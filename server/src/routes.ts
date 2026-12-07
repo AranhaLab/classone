@@ -366,13 +366,13 @@ api.post('/quizzes', async c => {
   requireUser(c);
   const b = await body(c);
   return c.json(await one(c,
-    'INSERT INTO quizzes (tenant_id, class_id, title, statements, team_names, graded, max_score) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *',
-    [b.tenant_id, b.class_id ?? null, b.title, JSON.stringify(b.statements ?? []), JSON.stringify(b.team_names ?? []), b.graded ?? true, b.max_score ?? 10]));
+    'INSERT INTO quizzes (tenant_id, class_id, title, statements, team_names, graded, max_score, team_colors) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *',
+    [b.tenant_id, b.class_id ?? null, b.title, JSON.stringify(b.statements ?? []), JSON.stringify(b.team_names ?? []), b.graded ?? true, b.max_score ?? 10, JSON.stringify(b.team_colors ?? [])]));
 });
 
 api.patch('/quizzes/:id', async c => {
   requireUser(c);
-  const s = setClause(await body(c), ['class_id', 'title', 'statements', 'team_names', 'graded', 'max_score'], 2);
+  const s = setClause(await body(c), ['class_id', 'title', 'statements', 'team_names', 'graded', 'max_score', 'team_colors'], 2);
   return c.json(await one(c, `UPDATE quizzes SET ${s.sql} WHERE id = $1 RETURNING *`, [c.req.param('id'), ...s.values]));
 });
 

@@ -56,7 +56,7 @@ const ResultPhase = () => {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {game.teams.map((team, idx) => {
-          const style = getTeamStyle(idx);
+          const style = getTeamStyle(idx, game.teams[idx]?.color);
           const bet = game.currentBets[team.id] || 0;
           const answer = game.currentAnswers[team.id];
           const correct = answer === statement.isTrue;

@@ -10,7 +10,7 @@ const Scoreboard = () => {
     <div className={`grid gap-3 ${game.teams.length <= 4 ? 'grid-cols-2 md:grid-cols-4' : 'grid-cols-2 md:grid-cols-4 lg:grid-cols-4'}`}>
       {sorted.map((team, idx) => {
         const teamIdx = game.teams.findIndex(t => t.id === team.id);
-        const style = getTeamStyle(teamIdx);
+        const style = getTeamStyle(teamIdx, game.teams[teamIdx]?.color);
         return (
           <div
             key={team.id}

@@ -17,6 +17,8 @@ export interface TeamRound {
 export interface Team {
   id: number;
   name: string;
+  /** Cor escolhida (índice da paleta); sem ela, a cor segue a posição. */
+  color?: number;
   points: number;
   history: TeamRound[];
 }

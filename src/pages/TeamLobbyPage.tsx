@@ -4,6 +4,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { ArrowLeft, Drama, Eye, EyeOff, Loader2, Maximize2, Play, Search, Shuffle, Trash2, UserPlus, Users } from 'lucide-react';
 import AppHeader from '@/components/AppHeader';
 import EmptyState from '@/components/EmptyState';
+import TeamColorPicker from '@/components/TeamColorPicker';
 import QrFullscreen from '@/components/QrFullscreen';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,7 +16,7 @@ import { ClassStudent, fetchClassStudents } from '@/lib/classService';
 import {
   QuizPlayer, QuizSession, addQuizPlayer, fetchQuizPlayers, fetchQuizSession, quizControl, quizJoinUrl,
   removeQuizPlayer, updateQuizPlayer, updateQuizSession, usePolling, teamJoinCode } from '@/lib/liveQuizService';
-import { getTeamStyle } from '@/lib/teamStyles';
+import { getTeamStyle, renameForColor } from '@/lib/teamStyles';
 
 /**
  * Sala do quiz por equipe: os alunos entram pelo QR Code da equipe (ou o professor
@@ -107,11 +108,17 @@ const TeamLobbyPage = () => {
     toast({ title: `${free.length} aluno${free.length === 1 ? '' : 's'} distribuído${free.length === 1 ? '' : 's'}` });
   };
 
+  const changeTeamColor = async (idx: number, color: number) => {
+    const teams = session.teams.map(t => (t.idx === idx ? { ...t, color, name: renameForColor(t.name, color) } : t));
+    setSession({ ...session, teams });
+    await updateQuizSession(session.id, { teams }).catch(() => {});
+  };
+
   const start = async () => {
     setStarting(true);
     try {
       await quizControl(session.id, 'start');
-      if (game.teams.length !== session.teams.length) loadTeams(session.teams.map(t => t.name));
+      loadTeams(session.teams.map(t => t.name), session.teams.map(t => t.color));
       startGame(session.statements);
       setLiveSession(session.id);
       navigate('/game');
@@ -193,7 +200,7 @@ const TeamLobbyPage = () => {
 
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           {session.teams.map(team => {
-            const style = getTeamStyle(team.idx);
+            const style = getTeamStyle(team.idx, team.color);
             const members = players.filter(p => p.team_idx === team.idx);
             const term = (search[team.idx] || '').trim().toLowerCase();
             const matches = term
@@ -204,7 +211,14 @@ const TeamLobbyPage = () => {
               <div key={team.idx} className={`flex flex-col rounded-xl ${style.card} p-4 shadow-md`}>
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="font-display text-lg font-bold">{team.name}</p>
+                    <p className="flex items-center gap-2 font-display text-lg font-bold">
+                      {team.name}
+                      <TeamColorPicker
+                        value={team.color ?? team.idx}
+                        used={session.teams.filter(t => t.idx !== team.idx).map(t => t.color ?? t.idx)}
+                        onChange={c => changeTeamColor(team.idx, c)}
+                      />
+                    </p>
                     <p className="text-xs opacity-80">{members.length} aluno{members.length === 1 ? '' : 's'}</p>
                   </div>
                   <button
@@ -284,7 +298,7 @@ const TeamLobbyPage = () => {
           code={teamJoinCode(session.join_code, projected.idx)}
           title={projected.name}
           subtitle={`Escaneie para entrar na equipe · ${session.title}`}
-          tone={getTeamStyle(projected.idx).card}
+          tone={getTeamStyle(projected.idx, projected.color).card}
           onClose={() => setProjecting(null)}
         />
       )}

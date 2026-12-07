@@ -73,7 +73,7 @@ const QuizList = ({ classId, classes = [] }: Props) => {
   // Sem turma: o jogo por equipe roda só no telão, como antes.
   const handlePlay = async (quiz: SavedQuiz, mode: QuizMode) => {
     if (!quiz.class_id || !tenant) {
-      loadTeams(quiz.team_names);
+      loadTeams(quiz.team_names, quiz.team_colors);
       setLiveSession(null);
       startGame(quiz.statements);
       navigate('/game');
@@ -89,11 +89,12 @@ const QuizList = ({ classId, classes = [] }: Props) => {
         mode,
         statements: quiz.statements,
         teams: mode === 'team' ? quiz.team_names : [],
+        team_colors: quiz.team_colors,
         graded: quiz.graded,
         max_score: quiz.max_score,
       });
       if (mode === 'team') {
-        loadTeams(quiz.team_names);
+        loadTeams(quiz.team_names, quiz.team_colors);
         navigate(`/jogo/sala/${session.id}`);
       } else {
         navigate(`/quiz-ao-vivo/${session.id}`);

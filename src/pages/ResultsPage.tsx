@@ -65,7 +65,7 @@ const ResultsPage = () => {
         {/* Winner */}
         {sorted.length > 0 && (() => {
           const winnerIdx = game.teams.findIndex(t => t.id === sorted[0].id);
-          const winnerStyle = getTeamStyle(winnerIdx);
+          const winnerStyle = getTeamStyle(winnerIdx, game.teams[winnerIdx]?.color);
           return (
             <div className={`rounded-2xl ${winnerStyle.card} p-8 text-center mb-6 shadow-xl`}>
               <Trophy className="w-12 h-12 mx-auto mb-3" />
@@ -84,7 +84,7 @@ const ResultsPage = () => {
         <div className={`grid gap-3 mb-6 ${sorted.length - 1 <= 3 ? 'grid-cols-3' : 'grid-cols-2 md:grid-cols-4'}`}>
           {sorted.slice(1).map((team, idx) => {
             const teamIdx = game.teams.findIndex(t => t.id === team.id);
-            const style = getTeamStyle(teamIdx);
+            const style = getTeamStyle(teamIdx, game.teams[teamIdx]?.color);
             return (
               <div key={team.id} className={`rounded-xl ${style.card} p-4 text-center shadow-md`}>
                 <div className="mb-2">
@@ -119,7 +119,7 @@ const ResultsPage = () => {
                   if (rows.length === 0) return null;
                   return (
                     <div key={t.id}>
-                      <p className={`mb-1.5 inline-block rounded-md px-2 py-0.5 text-xs font-semibold ${getTeamStyle(idx).card}`}>{t.name}</p>
+                      <p className={`mb-1.5 inline-block rounded-md px-2 py-0.5 text-xs font-semibold ${getTeamStyle(idx, game.teams[idx]?.color).card}`}>{t.name}</p>
                       <ul className="divide-y divide-border/60">
                         {rows.map(r => (
                           <li key={r.user_id} className="flex items-center gap-3 py-1.5 text-sm">

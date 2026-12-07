@@ -17,6 +17,7 @@ import { saveQuiz, updateQuiz, SavedQuiz } from '@/lib/quizService';
 import { useToast } from '@/hooks/use-toast';
 import { getTeamStyle } from '@/lib/teamStyles';
 import QuizPreviewDialog from '@/components/QuizPreviewDialog';
+import TeamColorPicker from '@/components/TeamColorPicker';
 import BulkImportDialog from '@/components/BulkImportDialog';
 import type { ParsedStatement } from '@/lib/bulkImport';
 import AppHeader from '@/components/AppHeader';
@@ -27,7 +28,7 @@ const SetupPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const editQuiz = (location.state as any)?.editQuiz as SavedQuiz | undefined;
-  const { game, setStatements, startGame, updateTeamName, updateTeamPoints, addTeam, removeTeam, setLiveSession } = useGame();
+  const { game, setStatements, startGame, updateTeamName, updateTeamColor, loadTeams, updateTeamPoints, addTeam, removeTeam, setLiveSession } = useGame();
   const [mode, setMode] = useState<QuizMode>(((location.state as any)?.mode as QuizMode) || 'team');
   const [creating, setCreating] = useState(false);
   // Novo quiz começa zerado; só "Editar" traz as afirmações de um quiz salvo.
@@ -37,7 +38,7 @@ const SetupPage = () => {
   const [quizTitle, setQuizTitle] = useState(editQuiz?.title || '');
   const [graded, setGraded] = useState<boolean>(editQuiz?.graded ?? true);
   const [maxScore, setMaxScore] = useState<string>(String(editQuiz?.max_score ?? 10));
-  const grade = { graded, max_score: Number(maxScore) > 0 ? Number(maxScore) : 10 };
+  const grade = { graded, max_score: Number(maxScore) > 0 ? Number(maxScore) : 10, team_colors: game.teams.map((t, i) => t.color ?? i) };
   const [saving, setSaving] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [pointsDialogOpen, setPointsDialogOpen] = useState(false);
@@ -52,9 +53,7 @@ const SetupPage = () => {
   // Pre-fill team names when editing
   useEffect(() => {
     if (editQuiz) {
-      editQuiz.team_names.forEach((name, idx) => {
-        updateTeamName(idx + 1, name);
-      });
+      loadTeams(editQuiz.team_names, editQuiz.team_colors);
     }
   }, []);
 
@@ -106,7 +105,9 @@ const SetupPage = () => {
         mode: liveMode,
         statements,
         teams: liveMode === 'team' ? game.teams.map(t => t.name) : [],
-        ...grade,
+        team_colors: grade.team_colors,
+        graded: grade.graded,
+        max_score: grade.max_score,
       });
       if (liveMode === 'team') {
         setStatements(statements);
@@ -278,9 +279,15 @@ const SetupPage = () => {
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {game.teams.map((team, idx) => {
-              const style = getTeamStyle(idx);
+              const style = getTeamStyle(idx, game.teams[idx]?.color);
               return (
                 <div key={team.id} className={`rounded-lg ${style.card} p-3 text-center relative shadow-md`}>
+                  <TeamColorPicker
+                    className="absolute top-1 left-1"
+                    value={team.color ?? idx}
+                    used={game.teams.filter(t => t.id !== team.id).map(t => t.color ?? game.teams.indexOf(t))}
+                    onChange={c => updateTeamColor(team.id, c)}
+                  />
                   {game.teams.length > 2 && (
                     <button
                       onClick={() => removeTeam(team.id)}
@@ -474,7 +481,7 @@ const SetupPage = () => {
             </DialogHeader>
             <div className="space-y-3 py-2">
               {game.teams.map((team, idx) => {
-                const style = getTeamStyle(idx);
+                const style = getTeamStyle(idx, game.teams[idx]?.color);
                 return (
                   <div key={team.id} className={`flex items-center justify-between rounded-lg ${style.card} px-3 py-2`}>
                     <span className="font-display text-sm font-semibold">{team.name}</span>

@@ -141,6 +141,7 @@ As migrações ficam em `server/db/migrations` e a API aplica as pendentes ao su
 12. `0012_quiz_nota_opcional.sql`: `quizzes.graded/max_score` e `quiz_sessions.graded`. Quiz sem nota: um trigger apaga a atividade gerada ao finalizar.
 13. `0013_quiz_so_vencedora.sql`: `finish_team_quiz` dá a nota só à equipe vencedora (impostor mantém a regra).
 14. `0014_individual_so_vencedor.sql`: trigger após finalizar o quiz individual deixa a nota só para o 1º do `quiz_leaderboard`.
+15. `0015_cores_equipes.sql`: `quizzes.team_colors` (índice da paleta por equipe). Na sala, a cor vai em `quiz_sessions.teams[].color`.
 
 Migração nova: crie `NNNN_nome.sql` na pasta. Tabela nova precisa de `GRANT ... TO app_user` e RLS; função nova precisa de `GRANT EXECUTE` (o padrão de `PUBLIC` foi revogado só para as funções que já existiam, então revogue também nas novas).
 
@@ -180,6 +181,7 @@ Migração nova: crie `NNNN_nome.sql` na pasta. Tabela nova precisa de `GRANT ..
 - **Partida por equipes salva no navegador** (`localStorage` `classone.game`): recarregar ou sair e voltar continua; só zera em "Novo jogo". A aba Gamificação mostra "em andamento" (local e quizzes ao vivo abertos, `GET /api/quiz-sessions`).
 - **Turmas**: editar (nome, disciplina, ano), arquivar/reativar e excluir pelo lápis no card da lista ou em "Editar turma" dentro dela (`ClassEditDialog`). Excluir pede o nome da turma, apaga tudo dela em cascata (as contas dos alunos ficam) e vai para a auditoria.
 - **Vale nota?** Na configuração do quiz (só com turma): sim/não e o valor. Por equipe, só a vencedora pontua: cada integrante recebe o valor (empate no topo: todas as empatadas); as outras ficam com 0 (`0013`). Individual: só o 1º do ranking recebe o valor (empate em pontos: menor tempo médio; empate nos dois: todos), os demais 0 (`0014`).
+- **Cor das equipes**: escolhida na configuração e na sala (`TeamColorPicker`, 8 cores da paleta). `getTeamStyle(idx, color)`; nome padrão ("Equipe Azul") acompanha a cor.
 - **Aluno atrasado**: aviso para o professor (`LateJoinRequests`); ao aceitar, o sistema escolhe a equipe com menos alunos, depois a com menos pontos, depois sorteio (`pickTeamForLateJoiner`).
 - **Quiz ao vivo** (`src/lib/liveQuizService.ts`), só para quiz ligado a turma:
   - Atualização por polling (1,5–2 s), não realtime.
