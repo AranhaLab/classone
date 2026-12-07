@@ -179,6 +179,16 @@ api.patch('/classes/:id', async c => {
   return c.json({ ok: true });
 });
 
+/** Exclui a turma com tudo dela (alunos vinculados, atividades, notas, chamada e quizzes). */
+api.delete('/classes/:id', async c => {
+  const userId = requireUser(c);
+  const cls = await one(c, 'SELECT id, name, tenant_id FROM classes WHERE id = $1', [c.req.param('id')]);
+  const count = await rows(c, 'SELECT count(*)::int AS n FROM class_students WHERE class_id = $1', [cls.id]);
+  await rows(c, 'DELETE FROM classes WHERE id = $1', [cls.id]);
+  await audit(c, { actor: await getPerson(userId), tenant: cls.tenant_id, action: 'class_deleted', details: { class: cls.name, students: count[0]?.n ?? 0 } });
+  return c.json({ ok: true });
+});
+
 api.get('/classes/:id/students', async c => {
   requireUser(c);
   return c.json(await rows(c, 'SELECT * FROM class_students WHERE class_id = $1 ORDER BY display_name', [c.req.param('id')]));

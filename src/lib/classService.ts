@@ -107,6 +107,10 @@ export async function updateClass(id: string, patch: Partial<Pick<ClassRoom, 'na
   await api.patch(`/classes/${id}`, patch);
 }
 
+export async function deleteClass(id: string) {
+  await api.del(`/classes/${id}`);
+}
+
 export async function fetchClassStudents(classId: string): Promise<ClassStudent[]> {
   return api.get(`/classes/${classId}/students`);
 }

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { Archive, ArchiveRestore, ArrowLeft, CalendarCheck, ClipboardList, GraduationCap, Loader2, QrCode, Trophy, Users } from 'lucide-react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, Pencil, CalendarCheck, ClipboardList, GraduationCap, Loader2, QrCode, Trophy, Users } from 'lucide-react';
 import TeacherLayout from '@/components/TeacherLayout';
+import ClassEditDialog from '@/components/ClassEditDialog';
 import ActivitiesList from '@/components/ActivitiesList';
 import QuizList from '@/components/QuizList';
 import GradesReport from '@/components/GradesReport';
@@ -12,7 +13,7 @@ import EmptyState from '@/components/EmptyState';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
-import { ClassRoom, fetchClass, fetchClassStudents, friendlyError, updateClass } from '@/lib/classService';
+import { ClassRoom, fetchClass, fetchClassStudents, friendlyError } from '@/lib/classService';
 
 const TABS = [
   { value: 'atividades', label: 'Atividades', icon: ClipboardList },
@@ -31,6 +32,8 @@ const ClassDetailPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [qrOpen, setQrOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const navigate = useNavigate();
 
   const tab = TABS.some(t => t.value === params.get('aba')) ? params.get('aba')! : 'atividades';
 
@@ -41,17 +44,6 @@ const ClassDetailPage = () => {
       .catch(err => setError(friendlyError(err, 'Turma não encontrada.')))
       .finally(() => setLoading(false));
   }, [classId]);
-
-  const toggleArchive = async () => {
-    if (!classRoom) return;
-    try {
-      await updateClass(classRoom.id, { archived: !classRoom.archived });
-      setClassRoom({ ...classRoom, archived: !classRoom.archived });
-      toast({ title: classRoom.archived ? 'Turma reativada' : 'Turma arquivada' });
-    } catch {
-      toast({ title: 'Erro ao atualizar turma', variant: 'destructive' });
-    }
-  };
 
   if (loading) {
     return <TeacherLayout><div className="flex justify-center py-16"><Loader2 className="w-6 h-6 text-primary animate-spin" /></div></TeacherLayout>;
@@ -74,9 +66,8 @@ const ClassDetailPage = () => {
       }
       actions={
         <>
-          <Button variant="outline" className="gap-2" onClick={toggleArchive}>
-            {classRoom.archived ? <ArchiveRestore className="w-4 h-4" /> : <Archive className="w-4 h-4" />}
-            {classRoom.archived ? 'Reativar' : 'Arquivar'}
+          <Button variant="outline" className="gap-2" onClick={() => setEditOpen(true)}>
+            <Pencil className="w-4 h-4" /> Editar turma
           </Button>
           <Button className="gap-2" onClick={() => setQrOpen(true)} disabled={classRoom.archived}>
             <QrCode className="w-4 h-4" /> QR Code · <span className="font-mono tracking-widest">{classRoom.join_code}</span>
@@ -102,6 +93,14 @@ const ClassDetailPage = () => {
       </Tabs>
 
       <ClassQrDialog classRoom={classRoom} open={qrOpen} onOpenChange={setQrOpen} />
+      {editOpen && (
+        <ClassEditDialog
+          classRoom={classRoom}
+          onClose={() => setEditOpen(false)}
+          onSaved={setClassRoom}
+          onDeleted={() => navigate('/turmas', { replace: true })}
+        />
+      )}
     </TeacherLayout>
   );
 };

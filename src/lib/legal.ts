@@ -32,6 +32,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   student_enrolled: 'Colocou o aluno numa turma',
   student_moved: 'Trocou o aluno de turma',
   student_unenrolled: 'Tirou o aluno de uma turma',
+  class_deleted: 'Excluiu a turma',
 };
 
 export const auditLabel = (action: string) => AUDIT_LABELS[action] ?? action;
@@ -39,6 +40,7 @@ export const auditLabel = (action: string) => AUDIT_LABELS[action] ?? action;
 /** Detalhe legível de um registro da auditoria. */
 export function auditDetail(details: any): string {
   if (!details || typeof details !== 'object') return '';
+  if (details.class && details.students !== undefined) return `${details.class} (${details.students} aluno(s))`;
   if (details.from_class) return `${details.from_class} → ${details.class}`;
   if (details.class) return String(details.class);
   if (details.from && details.to) {

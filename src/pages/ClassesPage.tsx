@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Archive, ChevronRight, Loader2, Plus, QrCode, Users } from 'lucide-react';
+import { Archive, ChevronRight, Loader2, Pencil, Plus, QrCode, Users } from 'lucide-react';
+import ClassEditDialog from '@/components/ClassEditDialog';
 import TeacherLayout from '@/components/TeacherLayout';
 import EmptyState from '@/components/EmptyState';
 import { Button } from '@/components/ui/button';
@@ -19,6 +20,7 @@ const ClassesPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<ClassRoom | null>(null);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({ name: '', subject: '', school_year: String(new Date().getFullYear()) });
 
@@ -90,7 +92,16 @@ const ClassesPage = () => {
                     <p className="font-display font-semibold text-lg truncate">{c.name}</p>
                     <p className="text-sm text-muted-foreground truncate">{c.subject || 'Sem disciplina'} · {c.school_year}</p>
                   </div>
-                  <ChevronRight className="w-5 h-5 text-muted-foreground group-hover:text-primary shrink-0" />
+                  <button
+                    type="button"
+                    aria-label={`Editar ${c.name}`}
+                    title="Editar, arquivar ou excluir"
+                    onClick={e => { e.preventDefault(); e.stopPropagation(); setEditing(c); }}
+                    className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-primary"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                  <ChevronRight className="w-5 h-5 text-muted-foreground group-hover:text-primary shrink-0 mt-1.5" />
                 </div>
                 <div className="mt-5 flex items-center gap-2 text-xs text-muted-foreground">
                   <QrCode className="w-3.5 h-3.5 text-primary" />
@@ -107,15 +118,25 @@ const ClassesPage = () => {
               </h2>
               <div className="flex flex-wrap gap-2">
                 {archived.map(c => (
-                  <Link key={c.id} to={`/turmas/${c.id}`} className="rounded-lg border border-border px-3 py-1.5 text-sm hover:border-primary">
-                    {c.name} · {c.school_year}
-                  </Link>
+                  <span key={c.id} className="inline-flex items-center rounded-lg border border-border text-sm hover:border-primary">
+                    <Link to={`/turmas/${c.id}`} className="px-3 py-1.5">{c.name} · {c.school_year}</Link>
+                    <button type="button" aria-label={`Editar ${c.name}`} onClick={() => setEditing(c)} className="border-l border-border px-2 py-1.5 text-muted-foreground hover:text-primary">
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                  </span>
                 ))}
               </div>
             </div>
           )}
         </>
       )}
+
+      <ClassEditDialog
+        classRoom={editing}
+        onClose={() => setEditing(null)}
+        onSaved={c => setClasses(prev => prev.map(x => (x.id === c.id ? c : x)))}
+        onDeleted={id => setClasses(prev => prev.filter(x => x.id !== id))}
+      />
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
