@@ -20,7 +20,7 @@ export const SpeedRules = ({ compact = false }: { compact?: boolean }) => (
       <span className="rounded-full bg-secondary px-2.5 py-0.5">demais acertos: <strong>{formatPoints(SPEED_POINTS_REST)}</strong></span>
       <span className="rounded-full bg-secondary px-2.5 py-0.5">errou: <strong>0</strong></span>
     </div>
-    {!compact && <p className="mt-2 text-[11px] text-muted-foreground">Empate em pontos: vence quem tem o menor tempo médio. A nota da atividade continua sendo pelos acertos.</p>}
+    {!compact && <p className="mt-2 text-[11px] text-muted-foreground">Empate em pontos: vence quem tem o menor tempo médio. Vale nota: só o 1º colocado recebe a nota.</p>}
   </div>
 );
 
@@ -37,7 +37,10 @@ const SpeedRanking = ({ rows, total, maxScore, showGrade, highlight }: {
     <h2 className="mb-3 flex items-center gap-2 font-display font-bold"><Trophy className="w-5 h-5 text-primary" /> Ranking</h2>
     <ol className="space-y-1.5">
       {rows.map((r, i) => {
-        const grade = showGrade && maxScore && total ? (r.correct / total) * maxScore : null;
+        // Só o 1º colocado (empate em pontos e tempo médio: todos os empatados) recebe a nota.
+        const top = rows[0];
+        const winner = !!top && top.points > 0 && r.points === top.points && r.avg_ms === top.avg_ms;
+        const grade = showGrade && maxScore && total ? (winner ? maxScore : 0) : null;
         const medal = r.points > 0 ? ['🥇', '🥈', '🥉'][i] : undefined;
         return (
           <li

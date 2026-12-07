@@ -237,7 +237,7 @@ const SetupPage = () => {
             </div>
             {graded && (
               <div className="mt-4 flex flex-wrap items-center gap-3">
-                <Label htmlFor="quiz-max-score" className="text-sm">{mode === 'team' ? 'Nota da equipe vencedora' : 'Nota máxima (acertou tudo)'}</Label>
+                <Label htmlFor="quiz-max-score" className="text-sm">{mode === 'team' ? 'Nota da equipe vencedora' : 'Nota do 1º colocado'}</Label>
                 <Input id="quiz-max-score" type="number" min={0.5} step={0.5} value={maxScore} onChange={e => setMaxScore(e.target.value)} className="w-24 bg-background" />
               </div>
             )}
@@ -246,7 +246,7 @@ const SetupPage = () => {
                 ? 'A partida não lança nota na turma.'
                 : mode === 'team'
                   ? `Cada integrante da equipe vencedora recebe ${grade.max_score} (empate no 1º lugar: todas as empatadas recebem). As outras equipes ficam com 0. A nota entra nas notas da turma.`
-                  : `Nota = acertos ÷ perguntas × ${grade.max_score}. Entra nas notas da turma.`}
+                  : `Só o 1º colocado do ranking recebe ${grade.max_score} (empate em pontos: vence o menor tempo médio). Os demais ficam com 0. Entra nas notas da turma.`}
             </p>
           </div>
         )}

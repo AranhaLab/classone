@@ -159,14 +159,14 @@ const LiveQuizHostPage = () => {
                   <span className="self-end rounded-full bg-secondary px-3 py-1 text-xs">Sem nota (só diversão)</span>
                 ) : (
                 <div className="space-y-1.5">
-                  <Label htmlFor="q-max">Nota máxima</Label>
+                  <Label htmlFor="q-max">Nota do 1º colocado</Label>
                   <Input id="q-max" type="number" min={1} step={0.5} value={session.max_score}
                     onChange={e => Number(e.target.value) > 0 && setSetting({ max_score: Number(e.target.value) })}
                     className="w-24 bg-background" />
                 </div>
                 )}
                 <p className="flex-1 min-w-[12rem] text-xs text-muted-foreground">
-                  {total} pergunta{total === 1 ? '' : 's'}. Nota = acertos ÷ perguntas × nota máxima. O ranking também conta a velocidade.
+                  {total} pergunta{total === 1 ? '' : 's'}. Só o 1º do ranking (pontos por velocidade) recebe a nota; os demais ficam com 0.
                 </p>
                 <Button size="lg" className="gap-2" onClick={() => act('start')} disabled={busy || players.length === 0 || total === 0}>
                   <Play className="w-4 h-4" /> Começar
