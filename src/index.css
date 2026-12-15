@@ -154,3 +154,20 @@
     background-attachment: fixed;
   }
 }
+
+/* Menu lateral: item ativo vira uma "aba" do painel de conteúdo (mesma cor do fundo),
+   com cantos curvos invertidos acima e abaixo para se fundir ao painel. */
+:root { --painel: hsl(var(--background)); }
+.aba-ativa { position: relative; background: var(--painel); color: hsl(214 16% 23%); }
+.aba-ativa::before,
+.aba-ativa::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+  background: transparent;
+}
+.aba-ativa::before { top: -18px; border-bottom-right-radius: 18px; box-shadow: 6px 6px 0 6px var(--painel); }
+.aba-ativa::after { bottom: -18px; border-top-right-radius: 18px; box-shadow: 6px -6px 0 6px var(--painel); }

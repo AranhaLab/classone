@@ -1,3 +1,4 @@
+import AnimatedNumber from '@/components/AnimatedNumber';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Award, BookOpen, CalendarDays, ChevronRight, ClipboardCheck, KeyRound, Loader2, Plus, ScanLine, Sparkles, Trophy } from 'lucide-react';
@@ -126,22 +127,22 @@ const StudentHomePage = () => {
           </div>
           <div className="text-center">
             <p className="text-xs uppercase tracking-wider text-muted-foreground">Nível</p>
-            <p className="font-display text-5xl font-extrabold text-primary leading-none">{level}</p>
+            <p className="font-display text-5xl font-extrabold text-primary leading-none"><AnimatedNumber value={level} /></p>
           </div>
         </div>
         <div className="mt-6">
           <div className="mb-1.5 flex justify-between text-xs text-muted-foreground">
-            <span><span className="font-display font-semibold text-foreground">{xp} XP</span> no total</span>
+            <span><span className="font-display font-semibold text-foreground"><AnimatedNumber value={xp} /> XP</span> no total</span>
             <span>{XP_PER_LEVEL - into} XP para o nível {level + 1}</span>
           </div>
           <Progress value={progress * 100} className="h-3 bg-secondary" />
         </div>
         <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
           {[
-            { label: 'Entregas', value: String(mySubs.length) },
-            { label: 'Média geral', value: formatGrade(average), tone: gradeTone(average) },
+            { label: 'Entregas', value: <AnimatedNumber value={mySubs.length} /> },
+            { label: 'Média geral', value: <AnimatedNumber value={average} format={formatGrade} />, tone: gradeTone(average) },
             { label: 'Conquistas', value: `${earned}/${badges.length}` },
-            { label: 'Frequência', value: frequency === null ? '—' : `${frequency}%`, tone: frequencyTone(frequency) },
+            { label: 'Frequência', value: <AnimatedNumber value={frequency} format={n => `${Math.round(n)}%`} />, tone: frequencyTone(frequency) },
           ].map(s => (
             <div key={s.label} className="rounded-xl bg-secondary/60 p-3">
               <p className={`font-display text-xl font-bold ${s.tone || ''}`}>{s.value}</p>

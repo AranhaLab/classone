@@ -44,8 +44,8 @@ const TeacherLayout = ({ title, subtitle, actions, children }: Props) => {
 
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     cn(
-      'flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors whitespace-nowrap',
-      isActive ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
+      'flex min-h-11 items-center gap-3 px-3 py-2.5 text-sm font-medium transition-colors whitespace-nowrap',
+      isActive ? 'aba-ativa rounded-l-2xl rounded-r-none font-semibold [&>svg]:text-primary' : 'rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground',
     );
 
   return (
@@ -53,11 +53,11 @@ const TeacherLayout = ({ title, subtitle, actions, children }: Props) => {
       {/* Menu lateral flutuante (desktop), recolhível */}
       <aside
         className={cn(
-          'hidden lg:flex shrink-0 flex-col surface-dark sticky top-4 m-4 mr-0 self-start max-h-[calc(100vh-2rem)] overflow-y-auto overflow-x-hidden rounded-3xl border border-border shadow-[0_16px_40px_-16px_rgb(49_56_65/0.6)] transition-all',
-          mini ? 'w-[76px] items-center px-3 py-4' : 'w-64 p-4',
+          'hidden lg:flex shrink-0 flex-col surface-dark sticky top-0 h-screen self-start overflow-y-auto overflow-x-hidden transition-all',
+          mini ? 'w-[76px] items-center py-4 pl-3 pr-0' : 'w-64 py-4 pl-4 pr-0',
         )}
       >
-        <div className={cn('mb-5', mini ? 'flex justify-center' : 'px-2 pt-1')}>
+        <div className={cn('mb-2', mini ? 'flex justify-center pr-3' : 'px-2 pt-1 pr-6')}>
           {mini ? <ClassOneMark className="h-10 w-10" /> : <ClassOneLogo size="sm" inverted />}
           {!mini && (
             <div className="mt-4 rounded-2xl bg-[#3a4750] p-3">
@@ -66,14 +66,14 @@ const TeacherLayout = ({ title, subtitle, actions, children }: Props) => {
             </div>
           )}
         </div>
-        <nav className="flex flex-col gap-1" aria-label="Principal">
+        <nav className={cn('flex flex-col gap-1 py-5', mini && 'self-stretch pl-0')} aria-label="Principal">
           {NAV.map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} title={mini ? label : undefined} className={args => cn(linkClass(args), mini && 'w-11 justify-center px-0')}>
+            <NavLink key={to} to={to} title={mini ? label : undefined} className={args => cn(linkClass(args), mini && 'justify-center pl-0 pr-3')}>
               <Icon className="w-5 h-5 shrink-0" /> {!mini && label}
             </NavLink>
           ))}
         </nav>
-        <div className={cn('mt-6 space-y-2', mini && 'flex flex-col items-center')}>
+        <div className={cn('mt-auto space-y-2', mini ? 'flex flex-col items-center pr-3' : 'pr-4')}>
           <Button variant="outline" title="QR de acesso do aluno" className={cn('gap-2 rounded-xl bg-transparent text-xs hover:bg-secondary', mini ? 'h-11 w-11 p-0' : 'w-full')} onClick={() => setAccessQr(true)}>
             <QrCode className="w-4 h-4 text-primary" /> {!mini && 'QR de acesso do aluno'}
           </Button>
