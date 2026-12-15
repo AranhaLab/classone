@@ -14,6 +14,8 @@ export interface SavedQuiz {
   graded: boolean;
   /** Nota da equipe vencedora (equipe) ou nota máxima (individual). */
   max_score: number;
+  /** Período da disciplina (1º trimestre...), se a turma for dividida. */
+  period: number | null;
   created_at: string;
 }
 
@@ -26,7 +28,7 @@ const parse = (q: any): SavedQuiz => ({
   max_score: Number(q.max_score ?? 10),
 });
 
-export interface QuizGrade { graded: boolean; max_score: number; team_colors?: number[] }
+export interface QuizGrade { graded: boolean; max_score: number; team_colors?: number[]; period?: number | null }
 
 export async function saveQuiz(tenantId: string, classId: string | null, title: string, statements: Statement[], teamNames: string[], grade: QuizGrade): Promise<SavedQuiz> {
   return parse(await api.post('/quizzes', { tenant_id: tenantId, class_id: classId, title, statements, team_names: teamNames, ...grade }));

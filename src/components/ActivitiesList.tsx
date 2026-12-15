@@ -19,9 +19,11 @@ interface Props {
   classId?: string;
   classes?: ClassRoom[];
   studentCount?: number;
+  /** Filtra pelo período da disciplina e usa como padrão na nova atividade. */
+  period?: number | null;
 }
 
-const ActivitiesList = ({ classId, classes = [], studentCount }: Props) => {
+const ActivitiesList = ({ classId, classes = [], studentCount, period }: Props) => {
   const { tenant } = useAuth();
   const navigate = useNavigate();
   const [activities, setActivities] = useState<Activity[]>([]);
@@ -33,19 +35,20 @@ const ActivitiesList = ({ classId, classes = [], studentCount }: Props) => {
     if (!tenant) return;
     setLoading(true);
     fetchActivities(classId ? { classId } : { tenantId: tenant.id })
-      .then(async list => {
+      .then(async all => {
+        const list = period ? all.filter(a => a.period === period) : all;
         setActivities(list);
         setSubmissions(await fetchSubmissions(list.map(a => a.id)));
       })
       .catch(err => setError(friendlyError(err, 'Não foi possível carregar as atividades.')))
       .finally(() => setLoading(false));
-  }, [tenant?.id, classId]);
+  }, [tenant?.id, classId, period]);
 
   const classById = useMemo(() => new Map(classes.map(c => [c.id, c])), [classes]);
 
   const newActivity = () => {
     const target = classId || classes.find(c => !c.archived)?.id;
-    if (target) navigate(`/turmas/${target}/atividades/nova`);
+    if (target) navigate(`/turmas/${target}/atividades/nova${period ? `?periodo=${period}` : ''}`);
   };
 
   if (loading) return <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 text-primary animate-spin" /></div>;

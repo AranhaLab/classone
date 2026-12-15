@@ -13,6 +13,7 @@ import EmptyState from '@/components/EmptyState';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
+import { hasPeriods, periodList, periodName } from '@/lib/periods';
 import { ClassRoom, fetchClass, fetchClassStudents, friendlyError } from '@/lib/classService';
 
 const TABS = [
@@ -35,6 +36,7 @@ const ClassDetailPage = () => {
   const [editOpen, setEditOpen] = useState(false);
   const navigate = useNavigate();
 
+  const periodParam = Number(params.get('periodo')) || null;
   const tab = TABS.some(t => t.value === params.get('aba')) ? params.get('aba')! : 'atividades';
 
   useEffect(() => {
@@ -51,6 +53,7 @@ const ClassDetailPage = () => {
   if (error || !classRoom) {
     return <TeacherLayout><EmptyState icon={Users} title="Turma indisponível" description={error || undefined} /></TeacherLayout>;
   }
+  const period = hasPeriods(classRoom) && periodParam && periodParam <= classRoom.period_count! ? periodParam : null;
 
   return (
     <TeacherLayout
@@ -75,7 +78,21 @@ const ClassDetailPage = () => {
         </>
       }
     >
-      <Tabs value={tab} onValueChange={v => setParams({ aba: v }, { replace: true })}>
+      {hasPeriods(classRoom) && ['atividades', 'gamificacao'].includes(tab) && (
+        <div className="mb-4 flex flex-wrap gap-2" role="radiogroup" aria-label="Período da disciplina">
+          {[null, ...periodList(classRoom)].map(n => {
+            const active = (period ?? null) === n;
+            return (
+              <button key={String(n)} type="button" role="radio" aria-checked={active}
+                onClick={() => setParams(p => { const q = new URLSearchParams(p); if (n) q.set('periodo', String(n)); else q.delete('periodo'); return q; }, { replace: true })}
+                className={`rounded-full border px-3 py-1 text-sm transition-colors ${active ? 'border-primary bg-primary text-[#313841] font-semibold' : 'border-border hover:border-primary/60'}`}>
+                {n ? periodName(classRoom, n) : 'Todos'}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <Tabs value={tab} onValueChange={v => setParams(p => { const q = new URLSearchParams(p); q.set('aba', v); return q; }, { replace: true })}>
         <TabsList className="mb-6 h-auto flex-wrap justify-start gap-1 p-1">
           {TABS.map(({ value, label, icon: Icon }) => (
             <TabsTrigger key={value} value={value} className="gap-2 px-4 py-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
@@ -83,8 +100,8 @@ const ClassDetailPage = () => {
             </TabsTrigger>
           ))}
         </TabsList>
-        <TabsContent value="atividades"><ActivitiesList classId={classRoom.id} studentCount={studentCount} /></TabsContent>
-        <TabsContent value="gamificacao"><QuizList classId={classRoom.id} /></TabsContent>
+        <TabsContent value="atividades"><ActivitiesList classId={classRoom.id} studentCount={studentCount} period={period} /></TabsContent>
+        <TabsContent value="gamificacao"><QuizList classId={classRoom.id} period={period} /></TabsContent>
         <TabsContent value="notas"><GradesReport classRoom={classRoom} /></TabsContent>
         <TabsContent value="chamada"><AttendancePanel classRoom={classRoom} onShowQr={() => setQrOpen(true)} /></TabsContent>
         <TabsContent value="alunos">

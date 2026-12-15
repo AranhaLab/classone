@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useClasses } from '@/hooks/use-classes';
+import PeriodSelect from '@/components/PeriodSelect';
+import { hasPeriods } from '@/lib/periods';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const NO_CLASS = 'none';
@@ -38,7 +40,6 @@ const SetupPage = () => {
   const [quizTitle, setQuizTitle] = useState(editQuiz?.title || '');
   const [graded, setGraded] = useState<boolean>(editQuiz?.graded ?? true);
   const [maxScore, setMaxScore] = useState<string>(String(editQuiz?.max_score ?? 10));
-  const grade = { graded, max_score: Number(maxScore) > 0 ? Number(maxScore) : 10, team_colors: game.teams.map((t, i) => t.color ?? i) };
   const [saving, setSaving] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [pointsDialogOpen, setPointsDialogOpen] = useState(false);
@@ -48,6 +49,10 @@ const SetupPage = () => {
   const { classes } = useClasses();
   const [searchParams] = useSearchParams();
   const [classId, setClassId] = useState<string>(editQuiz?.class_id || searchParams.get('turma') || NO_CLASS);
+  const [periodPick, setPeriodPick] = useState<number | null>(editQuiz?.period ?? (Number(searchParams.get('periodo')) || null));
+  const selectedClass = classes.find(c => c.id === classId);
+  const period = hasPeriods(selectedClass) ? periodPick : null;
+  const grade = { graded, max_score: Number(maxScore) > 0 ? Number(maxScore) : 10, team_colors: game.teams.map((t, i) => t.color ?? i), period };
   const backTo = classId !== NO_CLASS ? `/turmas/${classId}?aba=gamificacao` : '/gamificacao';
 
   // Pre-fill team names when editing
@@ -108,6 +113,7 @@ const SetupPage = () => {
         team_colors: grade.team_colors,
         graded: grade.graded,
         max_score: grade.max_score,
+        period,
       });
       if (liveMode === 'team') {
         setStatements(statements);
@@ -198,6 +204,7 @@ const SetupPage = () => {
               </SelectContent>
             </Select>
           </div>
+          <PeriodSelect classRoom={selectedClass} value={periodPick} onChange={setPeriodPick} className="mt-4" />
         </div>
 
         {/* Modalidade */}

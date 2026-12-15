@@ -12,6 +12,7 @@ import {
 import {
   DIVISION_LABEL, Division, formatGrade, gradeTone, periodCount, periodLabel, periodOf, studentPeriodAverage, toTen,
 } from '@/lib/grades';
+import { hasPeriods, periodList, periodName, periodSummary } from '@/lib/periods';
 
 interface Props {
   classRoom: ClassRoom;
@@ -43,12 +44,23 @@ const GradesReport = ({ classRoom }: Props) => {
 
   useEffect(() => setPeriod('all'), [division]);
 
-  const periods = useMemo(() => Array.from({ length: periodCount(division) }, (_, i) => i + 1), [division]);
+  // Turma dividida (trimestres, bimestres...): agrupa pelo período escolhido em cada atividade/quiz.
+  // Sem divisão: agrupa pela data de aplicação. 0 = "Sem período".
+  const divided = hasPeriods(classRoom);
+  const periods = useMemo(() => {
+    if (!divided) return Array.from({ length: periodCount(division) }, (_, i) => i + 1);
+    const list = periodList(classRoom);
+    return activities.some(a => !a.period || !list.includes(a.period)) ? [...list, 0] : list;
+  }, [division, divided, classRoom, activities]);
+  const label = (p: number) => (divided ? (p === 0 ? 'Sem período' : periodName(classRoom, p)) : periodLabel(p, division));
   const activitiesByPeriod = useMemo(() => {
     const map = new Map<number, Activity[]>();
-    periods.forEach(p => map.set(p, activities.filter(a => periodOf(a.applied_on, division) === p)));
+    const list = periodList(classRoom);
+    periods.forEach(p => map.set(p, activities.filter(a => divided
+      ? (p === 0 ? !a.period || !list.includes(a.period) : a.period === p)
+      : periodOf(a.applied_on, division) === p)));
     return map;
-  }, [activities, periods, division]);
+  }, [activities, periods, division, divided, classRoom]);
 
   const selectedActivities = period === 'all' ? [] : activitiesByPeriod.get(Number(period)) || [];
 
@@ -65,12 +77,12 @@ const GradesReport = ({ classRoom }: Props) => {
     let header: string[];
     let lines: string[][];
     if (period === 'all') {
-      header = ['Aluno', ...periods.map(p => periodLabel(p, division)), 'Média final'];
+      header = ['Aluno', ...periods.map(label), 'Média final'];
       lines = rows.map(r => [r.student.display_name, ...r.perPeriod.map(fmt), fmt(r.final)]);
     } else {
       header = ['Aluno', ...selectedActivities.map(a => a.title), 'Média do período'];
       lines = rows.map(r => {
-        const per = r.perPeriod[Number(period) - 1];
+        const per = r.perPeriod[periods.indexOf(Number(period))];
         return [
           r.student.display_name,
           ...selectedActivities.map(a => {
@@ -85,7 +97,7 @@ const GradesReport = ({ classRoom }: Props) => {
     const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `notas-${classRoom.name.replace(/\s+/g, '-').toLowerCase()}-${division}${period === 'all' ? '' : '-' + period}.csv`;
+    a.download = `notas-${classRoom.name.replace(/\s+/g, '-').toLowerCase()}-${divided ? classRoom.period_kind : division}${period === 'all' ? '' : '-' + period}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
   };
@@ -98,12 +110,16 @@ const GradesReport = ({ classRoom }: Props) => {
       <div className="flex flex-wrap items-end gap-4 rounded-xl border border-border bg-card p-4">
         <div className="space-y-1.5">
           <Label className="text-xs">Divisão</Label>
+          {divided ? (
+            <p className="h-10 flex items-center text-sm font-semibold">{periodSummary(classRoom)}</p>
+          ) : (
           <Select value={division} onValueChange={v => setDivision(v as Division)}>
             <SelectTrigger className="w-40 bg-background"><SelectValue /></SelectTrigger>
             <SelectContent>
               {(Object.keys(DIVISION_LABEL) as Division[]).map(d => <SelectItem key={d} value={d}>{DIVISION_LABEL[d]}</SelectItem>)}
             </SelectContent>
           </Select>
+          )}
         </div>
         <div className="space-y-1.5">
           <Label className="text-xs">Período</Label>
@@ -111,7 +127,7 @@ const GradesReport = ({ classRoom }: Props) => {
             <SelectTrigger className="w-44 bg-background"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Ano todo ({classRoom.school_year})</SelectItem>
-              {periods.map(p => <SelectItem key={p} value={String(p)}>{periodLabel(p, division)}</SelectItem>)}
+              {periods.map(p => <SelectItem key={p} value={String(p)}>{label(p)}</SelectItem>)}
             </SelectContent>
           </Select>
         </div>
@@ -135,7 +151,7 @@ const GradesReport = ({ classRoom }: Props) => {
                 {period === 'all'
                   ? periods.map(p => (
                     <th key={p} className="px-4 py-3 text-center font-medium">
-                      {periodLabel(p, division)}
+                      {label(p)}
                       <span className="block text-[10px] font-normal">{(activitiesByPeriod.get(p) || []).length} ativ.</span>
                     </th>
                   ))
@@ -150,7 +166,7 @@ const GradesReport = ({ classRoom }: Props) => {
             </thead>
             <tbody>
               {rows.map(({ student, perPeriod, final }) => {
-                const value = period === 'all' ? final : perPeriod[Number(period) - 1];
+                const value = period === 'all' ? final : perPeriod[periods.indexOf(Number(period))];
                 return (
                   <tr key={student.user_id} className="border-b border-border/60 last:border-0">
                     <td className="px-4 py-3 font-medium">{student.display_name}</td>
@@ -173,7 +189,9 @@ const GradesReport = ({ classRoom }: Props) => {
         </div>
       )}
       <p className="text-xs text-muted-foreground">
-        Notas na escala de 0 a 10. Trimestres: jan–abr, mai–ago, set–dez · Semestres: jan–jun, jul–dez (pela data de aplicação da atividade).
+        {divided
+          ? 'Notas na escala de 0 a 10. Cada atividade e quiz conta no período escolhido nele; a média final é a média dos períodos.'
+          : 'Notas na escala de 0 a 10. Trimestres: jan–abr, mai–ago, set–dez · Semestres: jan–jun, jul–dez (pela data de aplicação da atividade).'}
       </p>
     </div>
   );

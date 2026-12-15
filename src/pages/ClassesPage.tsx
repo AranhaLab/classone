@@ -2,6 +2,8 @@ import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Archive, ChevronRight, Loader2, Pencil, Plus, QrCode, Users } from 'lucide-react';
 import ClassEditDialog from '@/components/ClassEditDialog';
+import PeriodConfigFields from '@/components/PeriodConfigFields';
+import { PeriodKind, periodSummary } from '@/lib/periods';
 import TeacherLayout from '@/components/TeacherLayout';
 import EmptyState from '@/components/EmptyState';
 import { Button } from '@/components/ui/button';
@@ -23,6 +25,7 @@ const ClassesPage = () => {
   const [editing, setEditing] = useState<ClassRoom | null>(null);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({ name: '', subject: '', school_year: String(new Date().getFullYear()) });
+  const [pk, setPk] = useState<{ kind: PeriodKind | null; count: number | null }>({ kind: 'trimestre', count: 2 });
 
   useEffect(() => {
     if (!tenant) return;
@@ -43,6 +46,8 @@ const ClassesPage = () => {
         name: form.name.trim(),
         subject: form.subject.trim() || undefined,
         school_year: Number(form.school_year) || new Date().getFullYear(),
+        period_kind: pk.kind,
+        period_count: pk.kind ? pk.count : null,
       });
       toast({ title: 'Turma criada!' });
       setOpen(false);
@@ -90,7 +95,7 @@ const ClassesPage = () => {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="font-display font-semibold text-lg truncate">{c.name}</p>
-                    <p className="text-sm text-muted-foreground truncate">{c.subject || 'Sem disciplina'} · {c.school_year}</p>
+                    <p className="text-sm text-muted-foreground truncate">{c.subject || 'Sem disciplina'} · {c.school_year} · {periodSummary(c)}</p>
                   </div>
                   <button
                     type="button"
@@ -160,6 +165,7 @@ const ClassesPage = () => {
                   <Input id="class-year" type="number" value={form.school_year} onChange={e => setForm(f => ({ ...f, school_year: e.target.value }))} />
                 </div>
               </div>
+              <PeriodConfigFields kind={pk.kind} count={pk.count} onChange={(kind, count) => setPk({ kind, count })} />
             </div>
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancelar</Button>

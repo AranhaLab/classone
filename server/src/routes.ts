@@ -168,13 +168,13 @@ api.post('/classes', async c => {
   const userId = requireUser(c);
   const b = await body(c);
   return c.json(await one(c,
-    `INSERT INTO classes (tenant_id, name, subject, school_year, created_by) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-    [b.tenant_id, b.name, b.subject ?? null, b.school_year, userId]));
+    `INSERT INTO classes (tenant_id, name, subject, school_year, created_by, period_kind, period_count) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+    [b.tenant_id, b.name, b.subject ?? null, b.school_year, userId, b.period_kind ?? null, b.period_count ?? null]));
 });
 
 api.patch('/classes/:id', async c => {
   requireUser(c);
-  const s = setClause(await body(c), ['name', 'subject', 'school_year', 'archived'], 2);
+  const s = setClause(await body(c), ['name', 'subject', 'school_year', 'archived', 'period_kind', 'period_count'], 2);
   await rows(c, `UPDATE classes SET ${s.sql} WHERE id = $1`, [c.req.param('id'), ...s.values]);
   return c.json({ ok: true });
 });
@@ -240,7 +240,7 @@ api.get('/activities/:id', async c => {
   }));
 });
 
-const ACTIVITY_COLUMNS = ['class_id', 'tenant_id', 'title', 'description', 'applied_on', 'max_score', 'status'];
+const ACTIVITY_COLUMNS = ['class_id', 'tenant_id', 'title', 'description', 'applied_on', 'max_score', 'status', 'period'];
 
 /** Cria ou atualiza a atividade e substitui as perguntas (questions null = não mexe). */
 api.post('/activities/save', async c => {
@@ -366,13 +366,13 @@ api.post('/quizzes', async c => {
   requireUser(c);
   const b = await body(c);
   return c.json(await one(c,
-    'INSERT INTO quizzes (tenant_id, class_id, title, statements, team_names, graded, max_score, team_colors) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *',
-    [b.tenant_id, b.class_id ?? null, b.title, JSON.stringify(b.statements ?? []), JSON.stringify(b.team_names ?? []), b.graded ?? true, b.max_score ?? 10, JSON.stringify(b.team_colors ?? [])]));
+    'INSERT INTO quizzes (tenant_id, class_id, title, statements, team_names, graded, max_score, team_colors, period) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *',
+    [b.tenant_id, b.class_id ?? null, b.title, JSON.stringify(b.statements ?? []), JSON.stringify(b.team_names ?? []), b.graded ?? true, b.max_score ?? 10, JSON.stringify(b.team_colors ?? []), b.period ?? null]));
 });
 
 api.patch('/quizzes/:id', async c => {
   requireUser(c);
-  const s = setClause(await body(c), ['class_id', 'title', 'statements', 'team_names', 'graded', 'max_score', 'team_colors'], 2);
+  const s = setClause(await body(c), ['class_id', 'title', 'statements', 'team_names', 'graded', 'max_score', 'team_colors', 'period'], 2);
   return c.json(await one(c, `UPDATE quizzes SET ${s.sql} WHERE id = $1 RETURNING *`, [c.req.param('id'), ...s.values]));
 });
 
@@ -388,10 +388,10 @@ api.post('/quiz-sessions', async c => {
   const userId = requireUser(c);
   const b = await body(c);
   return c.json(await one(c,
-    `INSERT INTO quiz_sessions (tenant_id, class_id, quiz_id, title, mode, statements, teams, impostor_enabled, max_score, round_seconds, created_by, graded)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
+    `INSERT INTO quiz_sessions (tenant_id, class_id, quiz_id, title, mode, statements, teams, impostor_enabled, max_score, round_seconds, created_by, graded, period)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *`,
     [b.tenant_id, b.class_id, b.quiz_id ?? null, b.title, b.mode, JSON.stringify(b.statements ?? []), JSON.stringify(b.teams ?? []),
-      b.impostor_enabled ?? false, b.max_score ?? 10, b.round_seconds ?? 60, userId, b.graded ?? true]));
+      b.impostor_enabled ?? false, b.max_score ?? 10, b.round_seconds ?? 60, userId, b.graded ?? true, b.period ?? null]));
 });
 
 /** Quizzes ao vivo ainda abertos (sala ou em andamento), para retomar. */

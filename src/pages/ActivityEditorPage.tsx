@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import PeriodSelect from '@/components/PeriodSelect';
 import { ArrowLeft, CheckCircle2, Circle, ClipboardPaste, Loader2, Lock, Plus, Save, Trash2 } from 'lucide-react';
 import BulkImportDialog from '@/components/BulkImportDialog';
 import type { ParsedQuestion } from '@/lib/bulkImport';
@@ -22,6 +23,7 @@ import {
   deleteActivity, deleteSubmission, fetchActivity, fetchClass, fetchClassStudents, fetchSubmissions, friendlyError, saveActivity,
 } from '@/lib/classService';
 import { formatGrade, gradeTone, toTen } from '@/lib/grades';
+import { hasPeriods } from '@/lib/periods';
 
 const LETTERS = 'ABCDEFGH';
 const today = () => new Date().toISOString().slice(0, 10);
@@ -53,6 +55,8 @@ const ActivityEditorPage = () => {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [appliedOn, setAppliedOn] = useState(today());
+  const [searchParams] = useSearchParams();
+  const [period, setPeriod] = useState<number | null>(Number(searchParams.get('periodo')) || null);
   const [maxScore, setMaxScore] = useState('10');
   const [status, setStatus] = useState<ActivityStatus>('draft');
   const [questions, setQuestions] = useState<ActivityQuestion[]>([newQuestion('multiple')]);
@@ -68,6 +72,7 @@ const ActivityEditorPage = () => {
         setTitle(activity.title);
         setDescription(activity.description || '');
         setAppliedOn(activity.applied_on);
+        setPeriod(activity.period ?? null);
         setMaxScore(String(activity.max_score));
         setStatus(activity.status);
         setQuestions(qs.length ? qs : [newQuestion('multiple')]);
@@ -132,6 +137,7 @@ const ActivityEditorPage = () => {
           title: title.trim(),
           description: description.trim() || null,
           applied_on: appliedOn,
+          period: hasPeriods(classRoom) ? period : null,
           max_score: Number(maxScore),
           status: finalStatus,
         },
@@ -298,6 +304,7 @@ const ActivityEditorPage = () => {
               <Label htmlFor="act-max">Vale (nota)</Label>
               <Input id="act-max" type="number" min={1} step={0.5} value={maxScore} onChange={e => setMaxScore(e.target.value)} className="bg-background" />
             </div>
+            <PeriodSelect classRoom={classRoom} value={period} onChange={setPeriod} className="col-span-2" />
           </div>
           <div className="space-y-2">
             <Label>Situação</Label>

@@ -6,6 +6,8 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { ClassRoom, deleteClass, friendlyError, updateClass } from '@/lib/classService';
+import PeriodConfigFields from '@/components/PeriodConfigFields';
+import type { PeriodKind } from '@/lib/periods';
 
 interface Props {
   classRoom: ClassRoom | null;
@@ -18,12 +20,16 @@ interface Props {
 const ClassEditDialog = ({ classRoom, onClose, onSaved, onDeleted }: Props) => {
   const { toast } = useToast();
   const [form, setForm] = useState({ name: '', subject: '', school_year: '' });
+  const [pk, setPk] = useState<{ kind: PeriodKind | null; count: number | null }>({ kind: null, count: null });
   const [busy, setBusy] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [confirmName, setConfirmName] = useState('');
 
   useEffect(() => {
-    if (classRoom) setForm({ name: classRoom.name, subject: classRoom.subject ?? '', school_year: String(classRoom.school_year) });
+    if (classRoom) {
+      setForm({ name: classRoom.name, subject: classRoom.subject ?? '', school_year: String(classRoom.school_year) });
+      setPk({ kind: classRoom.period_kind ?? null, count: classRoom.period_count ?? null });
+    }
     setDeleting(false);
     setConfirmName('');
   }, [classRoom]);
@@ -38,7 +44,7 @@ const ClassEditDialog = ({ classRoom, onClose, onSaved, onDeleted }: Props) => {
   const save = (e: FormEvent) => {
     e.preventDefault();
     run('save', async () => {
-      const patch = { name: form.name.trim(), subject: form.subject.trim() || null, school_year: Number(form.school_year) || classRoom.school_year };
+      const patch = { name: form.name.trim(), subject: form.subject.trim() || null, school_year: Number(form.school_year) || classRoom.school_year, period_kind: pk.kind, period_count: pk.kind ? pk.count : null };
       await updateClass(classRoom.id, patch as any);
       onSaved({ ...classRoom, ...patch } as ClassRoom);
       toast({ title: 'Turma atualizada' });
@@ -83,6 +89,7 @@ const ClassEditDialog = ({ classRoom, onClose, onSaved, onDeleted }: Props) => {
                 <Input id="edit-class-year" type="number" value={form.school_year} onChange={e => setForm(f => ({ ...f, school_year: e.target.value }))} />
               </div>
             </div>
+            <PeriodConfigFields kind={pk.kind} count={pk.count} onChange={(kind, count) => setPk({ kind, count })} />
           </div>
           <DialogFooter className="gap-2 sm:justify-between">
             <Button type="button" variant="outline" className="gap-2 bg-transparent" disabled={!!busy} onClick={toggleArchive}>

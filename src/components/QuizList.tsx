@@ -13,9 +13,11 @@ import { ClassRoom, friendlyError } from '@/lib/classService';
 interface Props {
   classId?: string;
   classes?: ClassRoom[];
+  /** Filtra pelo período da disciplina e usa como padrão no novo quiz. */
+  period?: number | null;
 }
 
-const QuizList = ({ classId, classes = [] }: Props) => {
+const QuizList = ({ classId, classes = [], period }: Props) => {
   const navigate = useNavigate();
   const { tenant } = useAuth();
   const { game, startGame, loadTeams, setLiveSession, resetGame } = useGame();
@@ -29,10 +31,10 @@ const QuizList = ({ classId, classes = [] }: Props) => {
     if (!tenant) return;
     setLoading(true);
     fetchQuizzes(tenant.id, classId)
-      .then(setQuizzes)
+      .then(list => setQuizzes(period ? list.filter(q => q.period === period) : list))
       .catch(err => setError(friendlyError(err, 'Não foi possível carregar os quizzes.')))
       .finally(() => setLoading(false));
-  }, [tenant?.id, classId]);
+  }, [tenant?.id, classId, period]);
 
   useEffect(() => {
     if (tenant) fetchOpenQuizSessions(tenant.id, classId).then(setOpen).catch(() => {});
@@ -92,6 +94,7 @@ const QuizList = ({ classId, classes = [] }: Props) => {
         team_colors: quiz.team_colors,
         graded: quiz.graded,
         max_score: quiz.max_score,
+        period: quiz.period,
       });
       if (mode === 'team') {
         loadTeams(quiz.team_names, quiz.team_colors);
@@ -116,7 +119,7 @@ const QuizList = ({ classId, classes = [] }: Props) => {
     }
   };
 
-  const newQuiz = () => navigate(classId ? `/setup?turma=${classId}` : '/setup');
+  const newQuiz = () => navigate(classId ? `/setup?turma=${classId}${period ? `&periodo=${period}` : ''}` : '/setup');
 
   if (loading) return <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 text-primary animate-spin" /></div>;
   if (error) return <EmptyState icon={Trophy} title="Quizzes indisponíveis" description={error} />;

@@ -126,6 +126,7 @@ export async function createQuizSession(input: {
   max_score?: number;
   graded?: boolean;
   round_seconds?: number;
+  period?: number | null;
 }): Promise<QuizSession> {
   const data = await api.post('/quiz-sessions', {
     tenant_id: input.tenant_id,
@@ -139,6 +140,7 @@ export async function createQuizSession(input: {
     max_score: input.max_score ?? 10,
     graded: input.graded ?? true,
     round_seconds: input.round_seconds ?? 60,
+    period: input.period ?? null,
   });
   return normalizeSession(data);
 }

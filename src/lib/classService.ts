@@ -1,4 +1,5 @@
 import { api, qs } from '@/lib/api';
+import type { PeriodKind } from '@/lib/periods';
 
 export interface ClassRoom {
   id: string;
@@ -9,6 +10,9 @@ export interface ClassRoom {
   join_code: string;
   archived: boolean;
   created_at: string;
+  /** Divisão da disciplina (null = sem divisão). */
+  period_kind?: PeriodKind | null;
+  period_count?: number | null;
 }
 
 export interface ClassStudent {
@@ -33,6 +37,8 @@ export interface Activity {
   created_at: string;
   /** questions = atividade comum; quiz_* = nota lançada por um quiz ao vivo. */
   kind?: ActivityKind;
+  /** Período da disciplina (1..n). */
+  period?: number | null;
 }
 
 export type ActivityKind = 'questions' | 'quiz_team' | 'quiz_individual';
@@ -99,11 +105,11 @@ export async function fetchClass(id: string): Promise<ClassRoom> {
   return api.get(`/classes/${id}`);
 }
 
-export async function createClass(input: { tenant_id: string; name: string; subject?: string; school_year: number }): Promise<ClassRoom> {
+export async function createClass(input: { tenant_id: string; name: string; subject?: string; school_year: number; period_kind?: PeriodKind | null; period_count?: number | null }): Promise<ClassRoom> {
   return api.post('/classes', input);
 }
 
-export async function updateClass(id: string, patch: Partial<Pick<ClassRoom, 'name' | 'subject' | 'school_year' | 'archived'>>) {
+export async function updateClass(id: string, patch: Partial<Pick<ClassRoom, 'name' | 'subject' | 'school_year' | 'archived' | 'period_kind' | 'period_count'>>) {
   await api.patch(`/classes/${id}`, patch);
 }
 
@@ -142,6 +148,7 @@ export interface ActivityInput {
   class_id: string;
   tenant_id: string;
   title: string;
+  period?: number | null;
   description: string | null;
   applied_on: string;
   max_score: number;
