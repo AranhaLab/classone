@@ -108,7 +108,7 @@ const LoginPage = () => {
         <div>
           <p className="mb-1 font-display text-xs font-semibold uppercase tracking-wider text-primary">Área do professor</p>
           <h2 className="text-2xl font-bold mb-1">Entrar</h2>
-          <p className="text-sm text-muted-foreground">Use o e-mail cadastrado pela sua instituição.</p>
+          <p className="text-sm text-muted-foreground">Professor, coordenação ou gestão da instituição.</p>
         </div>
 
         <div className="space-y-2">
@@ -166,7 +166,7 @@ const LoginPage = () => {
         </Button>
 
         <p className="text-center text-xs text-muted-foreground">
-          Professores são cadastrados pelo gestor ou coordenador da instituição.
+          Ainda não tem conta? <Link to="/cadastro" className="font-semibold text-primary hover:underline">Cadastre a instituição ou crie conta de professor</Link>.
         </p>
 
         <div className="border-t border-border pt-5">

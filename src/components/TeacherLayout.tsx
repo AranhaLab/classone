@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { ArrowLeftRight, Building2, ChevronRight, ChevronsLeft, ClipboardList, Ellipsis, GraduationCap, LogOut, QrCode, Settings, Trophy, UserCog, Users } from 'lucide-react';
+import { ArrowLeftRight, Building2, CalendarClock, Globe, ChevronRight, ChevronsLeft, ClipboardList, Ellipsis, GraduationCap, LogOut, QrCode, Settings, Trophy, UserCog, Users } from 'lucide-react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import QrFullscreen from '@/components/QrFullscreen';
 import { studentAccessUrl } from '@/lib/studentAuth';
@@ -8,9 +8,11 @@ import { Button } from '@/components/ui/button';
 import ClassOneLogo, { ClassOneMark } from '@/components/ClassOneLogo';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
+import { ROLE_LABEL, StaffRole, canViewOverview } from '@/lib/institution';
 
 // `mobile: false`: no celular fica no botão "Mais" da barra inferior.
-const NAV = [
+type NavItem = { to: string; label: string; short?: string; icon: typeof Users; mobile: boolean };
+const NAV: NavItem[] = [
   { to: '/turmas', label: 'Turmas', icon: Users, mobile: true },
   { to: '/gamificacao', label: 'Gamificação', short: 'Jogos', icon: Trophy, mobile: true },
   { to: '/atividades', label: 'Atividades', icon: ClipboardList, mobile: true },
@@ -18,6 +20,9 @@ const NAV = [
   { to: '/alunos', label: 'Alunos', icon: UserCog, mobile: false },
   { to: '/configuracoes', label: 'Configurações', icon: Settings, mobile: false },
 ];
+const INSTITUTION_NAV: NavItem = { to: '/instituicao', label: 'Instituição', icon: Building2, mobile: false };
+const AGENDA_NAV: NavItem = { to: '/agenda', label: 'Minha agenda', icon: CalendarClock, mobile: false };
+const PLATFORM_NAV: NavItem = { to: '/plataforma', label: 'Plataforma', icon: Globe, mobile: false };
 
 const bottomItem = 'flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-[1.35rem] text-[11px] font-medium text-white/70 transition-colors hover:text-white';
 
@@ -34,6 +39,13 @@ const TeacherLayout = ({ title, subtitle, actions, children }: Props) => {
   const [accessQr, setAccessQr] = useState(false);
   const firstName = (user?.full_name || '').split(' ')[0];
   const [moreOpen, setMoreOpen] = useState(false);
+  // Menu conforme o cargo: gestão vê Instituição; quem está numa instituição vê a agenda; gestor da plataforma vê Plataforma.
+  const nav = [
+    ...(canViewOverview(tenant?.role) && tenant?.kind !== 'independente' ? [INSTITUTION_NAV] : []),
+    ...NAV,
+    ...(tenant && tenant.kind !== 'independente' ? [AGENDA_NAV] : []),
+    ...(user?.platform_admin ? [PLATFORM_NAV] : []),
+  ];
   const [mini, setMini] = useState(() => localStorage.getItem('classone.menuMini') === '1');
   useEffect(() => { localStorage.setItem('classone.menuMini', mini ? '1' : '0'); }, [mini]);
 
@@ -61,13 +73,14 @@ const TeacherLayout = ({ title, subtitle, actions, children }: Props) => {
           {mini ? <ClassOneMark className="h-10 w-10" /> : <ClassOneLogo size="sm" inverted />}
           {!mini && (
             <div className="mt-4 rounded-2xl bg-[#3a4750] p-3">
-              <p className="text-sm">Olá, <span className="font-semibold text-primary">professor(a) {firstName}</span>!</p>
+              <p className="text-sm">Olá, <span className="font-semibold text-primary">{!tenant?.role || tenant.role === 'member' ? `professor(a) ${firstName}` : firstName}</span>!</p>
+              {tenant?.role && tenant.role !== 'member' && tenant.kind !== 'independente' && <p className="text-[11px] font-medium text-primary/80">{ROLE_LABEL[tenant.role as StaffRole] || tenant.role}</p>}
               {tenant?.name && <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground truncate"><Building2 className="h-3 w-3 shrink-0" /> {tenant.name}</p>}
             </div>
           )}
         </div>
         <nav className={cn('flex flex-col gap-1 py-5', mini && 'self-stretch pl-0')} aria-label="Principal">
-          {NAV.map(({ to, label, icon: Icon }) => (
+          {nav.map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={to} title={mini ? label : undefined} className={args => cn(linkClass(args), mini && 'justify-center pl-0 pr-3')}>
               <Icon className="w-5 h-5 shrink-0" /> {!mini && label}
             </NavLink>
@@ -118,9 +131,9 @@ const TeacherLayout = ({ title, subtitle, actions, children }: Props) => {
       {/* Barra inferior flutuante (mobile) */}
       <nav aria-label="Principal" className="lg:hidden fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 rounded-[1.75rem] border border-white/10 bg-[#313841] p-1.5 shadow-[0_12px_32px_-12px_rgb(0_0_0/0.55)]">
         <div className="mx-auto flex max-w-md gap-1">
-          {NAV.filter(n => n.mobile).map(({ to, label, icon: Icon, ...n }) => (
+          {nav.filter(n => n.mobile).map(({ to, label, icon: Icon, ...n }) => (
             <NavLink key={to} to={to} className={({ isActive }) => cn(bottomItem, isActive && '!bg-primary !text-[#313841]')}>
-              <Icon className="h-5 w-5" /> {'short' in n ? (n as any).short : label}
+              <Icon className="h-5 w-5" /> {n.short ?? label}
             </NavLink>
           ))}
           <button type="button" onClick={() => setMoreOpen(true)} aria-expanded={moreOpen} className={cn(bottomItem, moreOpen && '!bg-primary !text-[#313841]')}>
@@ -132,7 +145,7 @@ const TeacherLayout = ({ title, subtitle, actions, children }: Props) => {
         <SheetContent side="bottom" className="rounded-t-3xl bg-background pb-[max(1.5rem,env(safe-area-inset-bottom))] text-foreground">
           <SheetHeader><SheetTitle>Mais opções</SheetTitle></SheetHeader>
           <ul className="mt-4 space-y-2">
-            {NAV.filter(n => !n.mobile).map(({ to, label, icon: Icon }) => (
+            {nav.filter(n => !n.mobile).map(({ to, label, icon: Icon }) => (
               <li key={to}>
                 <NavLink to={to} onClick={() => setMoreOpen(false)} className="flex min-h-14 items-center gap-3 rounded-2xl border border-border px-4 font-medium hover:bg-secondary">
                   <Icon className="h-5 w-5 text-primary" /> <span className="flex-1">{label}</span> <ChevronRight className="h-4 w-4 text-muted-foreground" />

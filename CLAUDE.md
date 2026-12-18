@@ -22,6 +22,12 @@ O projeto nasceu como **"Mestre do Quiz"**, um quiz de equipes para aulas de Ban
     - "Minhas turmas", com cada turma mostrando disciplina, turma, média, frequência e pendências (clicar filtra a página por aquela turma);
     - atividades pendentes, notas e ranking da turma.
   - O app pode ser instalado no celular (PWA).
+- **Camadas** (plataforma → instituição → equipe → professor → aluno):
+  - **Gestor da plataforma** (`app.users.platform_admin`, ligado por `server/scripts/set-platform-admin.ts`): vê `/plataforma` com todas as instituições.
+  - **Instituição** (`tenants.kind`): ensino superior (`faculdade`, `universidade`), básico (`escola`, `colegio`), `curso`, `outro`, ou `independente` (espaço do professor avulso). Os rótulos mudam pelo tipo (`termsFor` em `src/lib/institution.ts`: Curso × Série/ano, Disciplina × Componente).
+  - **Cargos** (`tenant_members.role`): `owner` = super admin (quem cadastrou a instituição), `admin` = gestor geral, `diretor`, `vice_diretor`, `pedagogo` (escola), `coordenador`, `secretaria`, `monitor`, `member` = professor. Cargos oferecidos por tipo: `rolesFor`.
+  - **Permissões** (API, `MANAGE_STAFF` / `VIEW_OVERVIEW` em `routes.ts`, espelhadas em `canManageStaff` / `canViewOverview`): owner, admin, diretor, vice, coordenador e secretaria cadastram equipe, turmas de qualquer professor e o quadro de horários; pedagogo só vê o painel; só owner/admin mexem em gestor geral e nos dados da instituição. Professor (`member`) lista só as turmas dele (`teacher_id`, `created_by` ou aula no quadro).
+- **Cadastro** (`/cadastro`): escolha entre **Instituição** (cria instituição + conta do super admin), **Professor** (avulso, ganha um tenant `independente`) e **Aluno** (RA). A gestão cadastra a equipe pelo e-mail: conta existente só é vinculada; conta nova recebe senha provisória mostrada uma vez.
 - **Multitenant**: cada instituição é um tenant. Professores são membros do tenant (`tenant_members`). Alunos não são membros; eles se ligam às turmas por `class_students`.
 
 ## Stack
@@ -95,9 +101,12 @@ Dockerfile                   build do front + imagem Node com API e front
 
 | Rota | Quem | O quê |
 |---|---|---|
-| `/login` | professor | Login do professor (e-mail e senha), **sem cadastro**: professor é cadastrado pelo super admin, gestor ou coordenador da instituição. Mostra seletor de tenant se houver vários. Link "Sou aluno". |
+| `/login` | professor e gestão | Login por e-mail e senha. Mostra seletor de instituição se houver várias. Links "Criar conta" (`/cadastro`) e "Sou aluno". |
+| `/cadastro`, `/cadastro/instituicao`, `/cadastro/professor`, `/cadastro/aluno` | público | Escolha do tipo de conta e os três cadastros. |
+| `/instituicao?aba=painel\|equipe\|horarios` | gestão | Painel geral (totais, média, frequência, aulas por turma), equipe (cargo, carga horária × horas no quadro, senha provisória) e quadro de horários semanal (conflito de professor, turma e sala). |
+| `/agenda` | professor em instituição | Aulas da semana dele no quadro e carga contratada. |
+| `/plataforma` | gestor da plataforma | Todas as instituições com responsável e números. |
 | `/aluno/login` | público | Login do aluno (RA e senha) com opção "Ainda não tenho conta". É a tela aberta pelo **QR de acesso do aluno** (botão no menu do professor). |
-| `/cadastro` | público | Mesma tela do aluno, já no modo cadastro: nome completo, RA, senha e confirmação. |
 | `/entrar`, `/entrar/:code`, `/entrar?ler=1` | público | Entrada na turma por código ou QR (`?ler=1` abre o leitor de câmera). Sem login: cadastro ou login por RA e já entra na turma. Logado: entra direto. |
 | `/aluno` | aluno | Perfil, pendências, notas, ranking, conquistas, frequência e banner de instalação. |
 | `/aluno/atividades/:id` | aluno | Responder ou ver a correção de uma atividade. |
@@ -143,13 +152,14 @@ As migrações ficam em `server/db/migrations` e a API aplica as pendentes ao su
 14. `0014_individual_so_vencedor.sql`: trigger após finalizar o quiz individual deixa a nota só para o 1º do `quiz_leaderboard`.
 15. `0015_cores_equipes.sql`: `quizzes.team_colors` (índice da paleta por equipe). Na sala, a cor vai em `quiz_sessions.teams[].color`.
 16. `0016_periodos_disciplina.sql`: `classes.period_kind/period_count` (bimestre, trimestre, semestre, módulo ou etapa, 1–12) e `period` em `activities`, `quizzes` e `quiz_sessions`; trigger copia o período da sessão para a atividade gerada pelo quiz.
+17. `0017_instituicao_camadas.sql`: `tenants.kind` aceita `independente` e ganha `created_by`; cargos novos em `tenant_members.role` mais `weekly_hours` (carga contratada) e `teaches`; `app.users.platform_admin`; `classes.teacher_id/segment/shift`; tabela `schedule_slots` (quadro de horários; leitura por membros, escrita só pela API).
 
 Migração nova: crie `NNNN_nome.sql` na pasta. Tabela nova precisa de `GRANT ... TO app_user` e RLS; função nova precisa de `GRANT EXECUTE` (o padrão de `PUBLIC` foi revogado só para as funções que já existiam, então revogue também nas novas).
 
 **RPCs pela API:** `POST /api/rpc/:nome` com os argumentos nomeados (ex.: `{ "_code": "ABC123" }`). Só as funções listadas em `RPCS` (`server/src/routes.ts`) são aceitas. Erros `RAISE EXCEPTION 'codigo'` voltam como `{ message: 'codigo' }` (HTTP 400), e o front reconhece pelo texto (`friendlyError`, `quizErrorMessage`).
 
 **Login:**
-- Professor: `/login` com e-mail e senha. Não há cadastro pela tela; use `server/scripts/create-teacher.ts`.
+- Professor/gestão: `/login` com e-mail e senha. Cadastro pela tela (`/cadastro/instituicao`, `/cadastro/professor`, senha mínima 8) ou pela gestão da instituição; `server/scripts/create-teacher.ts` continua valendo.
 - Aluno: `/aluno/login` com RA e senha; cadastro em `/cadastro` (`POST /api/auth/signup-student`). O RA é único na plataforma (`app.users.ra`).
 - `GET /api/auth/me` devolve usuário, instituições (`tenants`) e turmas do aluno (`enrolledClassIds`). O papel `student` vale para conta de aluno mesmo sem turma (`AuthContext.role`).
 
@@ -276,27 +286,9 @@ Migração nova: crie `NNNN_nome.sql` na pasta. Tabela nova precisa de `GRANT ..
 - O RA é único na plataforma inteira. Se houver várias instituições com RAs repetidos, prefixar com a instituição.
 - Sem limite de tentativas no login (rate limit). Vale colocar antes de abrir para muitas instituições.
 
-## Itens adiados (não implementar até o usuário retomar o assunto)
+## Próximos passos possíveis da gestão
 
-### Tipos de instituição: ensino superior × escola/colégio
-
-Separar o produto por tipo de instituição (tenant):
-
-- **Ensino superior**: o modelo atual, que é o que o usuário vai usar.
-  - O professor cria as próprias turmas.
-  - O aluno entra sozinho pelo QR Code, com nome completo e RA.
-  - A chamada é opcional.
-- **Escola/colégio** (ensino fundamental e médio, inclusive estadual): outra forma de adoção, com gestão centralizada pela instituição.
-  - **Cadastro da instituição** com uma pessoa gestora (administrador da instituição).
-  - O gestor cadastra **professores** e **alunos** (cadastro por professor e por aluno, não só autoatendimento por QR Code).
-  - Os professores criam quizzes e atividades e controlam as notas dessas atividades.
-  - **Lista de chamada obrigatória**, com um **painel de presenças**: frequência computada por aluno, turma e período.
-  - Papel de **monitor**: nas escolas há monitores que organizam e acompanham a presença dos alunos. Eles precisam de acesso ao controle de presença, sem necessariamente gerenciar conteúdo ou notas.
-
-Pontos de partida no código atual:
-- `tenants` / `tenant_members.role` podem receber o tipo de instituição e os papéis `admin`, `teacher` e `monitor`.
-- `attendance_sessions` / `attendance_records` já cobrem a chamada.
-- Faltariam:
-  - o painel consolidado de presenças;
-  - as telas de gestão (cadastro de professores, alunos e turmas pelo gestor);
-  - as regras de RLS por papel.
+- RLS por cargo: hoje a API filtra o que cada cargo vê, mas o banco ainda deixa qualquer membro ler as turmas da instituição pelo id. O monitor ainda usa o mesmo acesso do professor (deveria ver só a chamada).
+- Gestão cadastrar alunos em lote (hoje o aluno se cadastra pelo QR/RA, e a gestão vincula em `/alunos`).
+- Chamada obrigatória e painel de presença por aluno/período para escolas; calendário letivo e reposições no quadro.
+- Troca obrigatória da senha provisória no primeiro acesso.

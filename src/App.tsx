@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Routes, Route } from "react-router-dom";
 import { GameProvider } from "@/context/GameContext";
 import { AuthProvider } from "@/context/AuthContext";
+import { SignupChoicePage, TeacherSignupPage } from "@/pages/SignupPages";
+import InstitutionPage, { AgendaPage, PlatformPage } from "@/pages/InstitutionPage";
 import ProtectedRoute, { StudentRoute } from "@/components/ProtectedRoute";
 import LoginPage from "./pages/LoginPage";
 import ClassesPage from "./pages/ClassesPage";
@@ -48,12 +50,18 @@ const App = () => (
               <Route path="/aluno/conta" element={student(<StudentAccountPage />)} />
               <Route path="/alunos" element={teacher(<TeacherStudentsPage />)} />
               <Route path="/configuracoes" element={teacher(<TeacherSettingsPage />)} />
+              <Route path="/instituicao" element={teacher(<InstitutionPage />)} />
+              <Route path="/agenda" element={teacher(<AgendaPage />)} />
+              <Route path="/plataforma" element={teacher(<PlatformPage />)} />
               {/* Login do professor (sem cadastro: quem cadastra é a instituição) */}
               <Route path="/login" element={<LoginPage />} />
 
               {/* Entrada do aluno pelo QR Code */}
               <Route path="/aluno/login" element={<StudentAccessPage mode="login" />} />
-              <Route path="/cadastro" element={<StudentAccessPage mode="signup" />} />
+              <Route path="/cadastro" element={<SignupChoicePage />} />
+              <Route path="/cadastro/aluno" element={<StudentAccessPage mode="signup" />} />
+              <Route path="/cadastro/instituicao" element={<TeacherSignupPage mode="institution" />} />
+              <Route path="/cadastro/professor" element={<TeacherSignupPage mode="teacher" />} />
               <Route path="/q/:code" element={<StudentQuizPage />} />
               <Route path="/entrar" element={<JoinClassPage />} />
               <Route path="/entrar/:code" element={<JoinClassPage />} />

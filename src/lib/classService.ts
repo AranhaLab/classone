@@ -13,6 +13,11 @@ export interface ClassRoom {
   /** Divisão da disciplina (null = sem divisão). */
   period_kind?: PeriodKind | null;
   period_count?: number | null;
+  /** Professor responsável (a gestão pode trocar). */
+  teacher_id?: string | null;
+  /** Curso (superior) ou série/ano (escola). */
+  segment?: string | null;
+  shift?: 'manha' | 'tarde' | 'noite' | 'integral' | null;
 }
 
 export interface ClassStudent {
@@ -105,11 +110,11 @@ export async function fetchClass(id: string): Promise<ClassRoom> {
   return api.get(`/classes/${id}`);
 }
 
-export async function createClass(input: { tenant_id: string; name: string; subject?: string; school_year: number; period_kind?: PeriodKind | null; period_count?: number | null }): Promise<ClassRoom> {
+export async function createClass(input: { tenant_id: string; name: string; subject?: string; school_year: number; period_kind?: PeriodKind | null; period_count?: number | null; teacher_id?: string | null; segment?: string | null; shift?: ClassRoom['shift'] }): Promise<ClassRoom> {
   return api.post('/classes', input);
 }
 
-export async function updateClass(id: string, patch: Partial<Pick<ClassRoom, 'name' | 'subject' | 'school_year' | 'archived' | 'period_kind' | 'period_count'>>) {
+export async function updateClass(id: string, patch: Partial<Pick<ClassRoom, 'name' | 'subject' | 'school_year' | 'archived' | 'period_kind' | 'period_count' | 'teacher_id' | 'segment' | 'shift'>>) {
   await api.patch(`/classes/${id}`, patch);
 }
 

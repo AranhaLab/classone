@@ -6,7 +6,12 @@ export interface Tenant {
   id: string;
   name: string;
   slug: string;
+  /** faculdade, universidade, escola, colegio, curso, outro ou independente (professor avulso). */
+  kind?: string;
+  /** Cargo: owner (super admin), admin (gestor), diretor, coordenador... member = professor. */
   role: string;
+  weekly_hours?: string | null;
+  teaches?: boolean;
 }
 
 /** teacher = membro de alguma instituição; student = só matriculado em turmas. */
@@ -20,6 +25,8 @@ export interface AppUser {
   account_type: 'teacher' | 'student';
   terms_version?: string | null;
   terms_accepted_at?: string | null;
+  /** Gestor da plataforma (vê todas as instituições). */
+  platform_admin?: boolean;
   /** Mesmo conteúdo em formato de metadados (usado pelas telas). */
   user_metadata: { full_name: string; ra: string | null; account_type: string };
 }

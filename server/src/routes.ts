@@ -65,8 +65,10 @@ async function mePayload(userId: string) {
     const user = await findUser(db, userId);
     if (!user) return null;
     const tenants = await db.query(
-      `SELECT t.id, t.name, t.slug, m.role FROM tenant_members m JOIN tenants t ON t.id = m.tenant_id
+      `SELECT t.id, t.name, t.slug, t.kind, m.role, m.weekly_hours, m.teaches FROM tenant_members m JOIN tenants t ON t.id = m.tenant_id
        WHERE m.user_id = $1 ORDER BY t.name`, [userId]);
+    const pa = await asOwner(d => d.query('SELECT platform_admin FROM app.users WHERE id = $1', [userId]).then(r => r.rows[0]?.platform_admin === true));
+    (user as any).platform_admin = pa;
     const enrollments = await db.query('SELECT class_id FROM class_students WHERE user_id = $1', [userId]);
     return { user, tenants: tenants.rows, enrolledClassIds: enrollments.rows.map(r => r.class_id) };
   });
@@ -156,7 +158,16 @@ api.get('/classes', async c => {
   requireUser(c);
   const ids = idList(c.req.query('ids'));
   if (ids.length) return c.json(await rows(c, 'SELECT * FROM classes WHERE id = ANY($1::uuid[]) ORDER BY name', [ids]));
-  return c.json(await rows(c, 'SELECT * FROM classes WHERE tenant_id = $1 ORDER BY archived, name', [c.req.query('tenant_id')]));
+  const tenantId = c.req.query('tenant_id');
+  // Professor (cargo "member") vê só as turmas dele; a gestão vê todas da instituição.
+  const role = tenantId ? await memberRole(uid(c)!, tenantId) : null;
+  if (role === 'member' && c.req.query('all') !== '1') {
+    return c.json(await rows(c,
+      `SELECT * FROM classes WHERE tenant_id = $1 AND (teacher_id = $2 OR created_by = $2
+         OR EXISTS (SELECT 1 FROM schedule_slots s WHERE s.class_id = classes.id AND s.teacher_id = $2))
+       ORDER BY archived, name`, [tenantId, uid(c)]));
+  }
+  return c.json(await rows(c, 'SELECT * FROM classes WHERE tenant_id = $1 ORDER BY archived, name', [tenantId]));
 });
 
 api.get('/classes/:id', async c => {
@@ -168,13 +179,15 @@ api.post('/classes', async c => {
   const userId = requireUser(c);
   const b = await body(c);
   return c.json(await one(c,
-    `INSERT INTO classes (tenant_id, name, subject, school_year, created_by, period_kind, period_count) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-    [b.tenant_id, b.name, b.subject ?? null, b.school_year, userId, b.period_kind ?? null, b.period_count ?? null]));
+    `INSERT INTO classes (tenant_id, name, subject, school_year, created_by, period_kind, period_count, teacher_id, segment, shift)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+    [b.tenant_id, b.name, b.subject ?? null, b.school_year, userId, b.period_kind ?? null, b.period_count ?? null,
+      b.teacher_id || userId, b.segment ?? null, b.shift ?? null]));
 });
 
 api.patch('/classes/:id', async c => {
   requireUser(c);
-  const s = setClause(await body(c), ['name', 'subject', 'school_year', 'archived', 'period_kind', 'period_count'], 2);
+  const s = setClause(await body(c), ['name', 'subject', 'school_year', 'archived', 'period_kind', 'period_count', 'teacher_id', 'segment', 'shift'], 2);
   await rows(c, `UPDATE classes SET ${s.sql} WHERE id = $1`, [c.req.param('id'), ...s.values]);
   return c.json({ ok: true });
 });
@@ -738,4 +751,281 @@ api.get('/admin/audit', async c => {
               SELECT cs.user_id FROM class_students cs JOIN classes c ON c.id = cs.class_id WHERE c.tenant_id = $1))
        AND ($2::uuid IS NULL OR a.target_user_id = $2::uuid)
      ORDER BY a.at DESC LIMIT 500`, [tenantId, student || null]).then(r => r.rows)));
+});
+
+// ================= Instituição: cadastros, equipe, quadro de horários e painel =================
+
+const INSTITUTION_KINDS = ['faculdade', 'universidade', 'escola', 'colegio', 'curso', 'outro'];
+const STAFF_ROLES = ['admin', 'diretor', 'vice_diretor', 'coordenador', 'pedagogo', 'secretaria', 'monitor', 'member'];
+/** Cadastram equipe, turmas de qualquer professor e o quadro de horários. */
+const MANAGE_STAFF = ['owner', 'admin', 'diretor', 'vice_diretor', 'coordenador', 'secretaria'];
+/** Veem o painel geral (notas, presença, carga horária). */
+const VIEW_OVERVIEW = [...MANAGE_STAFF, 'pedagogo'];
+
+async function requireRole(c: Context<Env>, tenantId: string | undefined, allowed: string[]) {
+  const userId = requireUser(c);
+  const role = tenantId ? await memberRole(userId, tenantId) : null;
+  if (!role || !allowed.includes(role)) throw new HttpError(403, 'not_allowed');
+  return { userId, role, tenantId: tenantId! };
+}
+
+const slugify = (name: string) =>
+  name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'instituicao';
+
+async function createTenant(db: Db, name: string, kind: string, ownerId: string) {
+  let slug = slugify(name);
+  while ((await db.query('SELECT 1 FROM tenants WHERE slug = $1', [slug])).rowCount) slug = `${slugify(name)}-${Math.random().toString(36).slice(2, 6)}`;
+  const t = (await db.query('INSERT INTO tenants (name, slug, kind, created_by) VALUES ($1, $2, $3, $4) RETURNING id', [name, slug, kind, ownerId])).rows[0];
+  await db.query(`INSERT INTO tenant_members (tenant_id, user_id, role) VALUES ($1, $2, 'owner')`, [t.id, ownerId]);
+  return t.id as string;
+}
+
+function checkTeacherSignup(b: Record<string, any>) {
+  if (b.accept_terms !== true) throw new HttpError(400, 'terms_required');
+  if (!String(b.full_name || '').trim()) throw new HttpError(400, 'name_required');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(b.email || '').trim())) throw new HttpError(400, 'invalid_email');
+  if (String(b.password || '').length < 8) throw new HttpError(400, 'weak_password');
+}
+
+/** Cadastro de instituição: cria a instituição e a conta de quem cadastra (super admin dela). */
+api.post('/auth/signup-institution', async c => {
+  const b = await body(c);
+  checkTeacherSignup(b);
+  const name = String(b.institution_name || '').trim();
+  if (!name) throw new HttpError(400, 'institution_required');
+  if (!INSTITUTION_KINDS.includes(b.kind)) throw new HttpError(400, 'invalid_kind');
+  const user = await ownerTx(async db => {
+    if ((await db.query('SELECT 1 FROM app.users WHERE lower(email) = lower($1)', [b.email.trim()])).rowCount) throw new HttpError(409, 'user_already_exists');
+    const u = await createUser(db, { email: b.email, full_name: b.full_name, account_type: 'teacher', password: b.password, terms_version: TERMS_VERSION });
+    await createTenant(db, name, b.kind, u.id);
+    return u;
+  });
+  await startSession(c, user.id);
+  await audit(c, { actor: user, target: user, action: 'signup_institution', details: { institution: name, kind: b.kind } });
+  return c.json(await mePayload(user.id));
+});
+
+/** Professor avulso, sem instituição: ganha um espaço próprio (tipo "independente"). */
+api.post('/auth/signup-teacher', async c => {
+  const b = await body(c);
+  checkTeacherSignup(b);
+  const user = await ownerTx(async db => {
+    if ((await db.query('SELECT 1 FROM app.users WHERE lower(email) = lower($1)', [b.email.trim()])).rowCount) throw new HttpError(409, 'user_already_exists');
+    const u = await createUser(db, { email: b.email, full_name: b.full_name, account_type: 'teacher', password: b.password, terms_version: TERMS_VERSION });
+    await createTenant(db, `Prof. ${String(b.full_name).trim()}`, 'independente', u.id);
+    return u;
+  });
+  await startSession(c, user.id);
+  await audit(c, { actor: user, target: user, action: 'signup_teacher' });
+  return c.json(await mePayload(user.id));
+});
+
+/** Equipe da instituição com carga horária contratada x horas no quadro e turmas. */
+api.get('/admin/staff', async c => {
+  const { tenantId } = await requireRole(c, c.req.query('tenant_id'), VIEW_OVERVIEW);
+  return c.json(await asOwner(db => db.query(
+    `SELECT u.id, u.full_name, u.email, m.role, m.weekly_hours, m.teaches, m.created_at,
+       COALESCE((SELECT sum(EXTRACT(EPOCH FROM (s.ends_at - s.starts_at)) / 3600) FROM schedule_slots s
+         WHERE s.tenant_id = $1 AND s.teacher_id = u.id), 0)::float AS scheduled_hours,
+       (SELECT count(*) FROM classes cl WHERE cl.tenant_id = $1 AND cl.teacher_id = u.id AND NOT cl.archived)::int AS classes
+     FROM tenant_members m JOIN app.users u ON u.id = m.user_id
+     WHERE m.tenant_id = $1 ORDER BY u.full_name`, [tenantId]).then(r => r.rows)));
+});
+
+function generatePassword() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  return Array.from(crypto.getRandomValues(new Uint8Array(10)), n => chars[n % chars.length]).join('');
+}
+
+/** Cadastra professor ou cargo da gestão. Se o e-mail já tem conta, só vincula; senão cria com senha provisória. */
+api.post('/admin/staff', async c => {
+  const b = await body(c);
+  const { userId, role: myRole, tenantId } = await requireRole(c, b.tenant_id, MANAGE_STAFF);
+  const role = String(b.role || 'member');
+  if (!STAFF_ROLES.includes(role)) throw new HttpError(400, 'invalid_role');
+  if (role === 'admin' && myRole !== 'owner' && myRole !== 'admin') throw new HttpError(403, 'not_allowed');
+  const email = String(b.email || '').trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new HttpError(400, 'invalid_email');
+  const fullName = String(b.full_name || '').trim();
+  const result = await ownerTx(async db => {
+    let person = (await db.query(`SELECT id, full_name, account_type FROM app.users WHERE lower(email) = $1`, [email])).rows[0];
+    let tempPassword: string | null = null;
+    if (person && person.account_type !== 'teacher') throw new HttpError(409, 'email_is_student');
+    if (!person) {
+      if (!fullName) throw new HttpError(400, 'name_required');
+      tempPassword = generatePassword();
+      person = await createUser(db, { email, full_name: fullName, account_type: 'teacher', password: tempPassword });
+    }
+    const exists = await db.query('SELECT 1 FROM tenant_members WHERE tenant_id = $1 AND user_id = $2', [tenantId, person.id]);
+    if (exists.rowCount) throw new HttpError(409, 'already_member');
+    await db.query('INSERT INTO tenant_members (tenant_id, user_id, role, weekly_hours, teaches) VALUES ($1, $2, $3, $4, $5)',
+      [tenantId, person.id, role, b.weekly_hours === '' || b.weekly_hours == null ? null : Number(b.weekly_hours), b.teaches !== false]);
+    return { person, tempPassword };
+  });
+  await audit(c, { actor: await getPerson(userId), target: result.person, tenant: tenantId, action: 'staff_added', details: { role, new_account: !!result.tempPassword } });
+  return c.json({ id: result.person.id, temp_password: result.tempPassword });
+});
+
+api.patch('/admin/staff/:userId', async c => {
+  const b = await body(c);
+  const { userId, role: myRole, tenantId } = await requireRole(c, b.tenant_id, MANAGE_STAFF);
+  const target = c.req.param('userId');
+  const current = await memberRole(target, tenantId);
+  if (!current) throw new HttpError(404, 'not_found');
+  if (current === 'owner' && 'role' in b && b.role !== 'owner') throw new HttpError(400, 'owner_role_fixed');
+  if ('role' in b && b.role !== current) {
+    if (!STAFF_ROLES.includes(b.role)) throw new HttpError(400, 'invalid_role');
+    if ((b.role === 'admin' || current === 'admin') && myRole !== 'owner' && myRole !== 'admin') throw new HttpError(403, 'not_allowed');
+  }
+  const patch: Record<string, any> = {};
+  if ('role' in b && current !== 'owner') patch.role = b.role;
+  if ('weekly_hours' in b) patch.weekly_hours = b.weekly_hours === '' || b.weekly_hours == null ? null : Number(b.weekly_hours);
+  if ('teaches' in b) patch.teaches = b.teaches === true;
+  const s = setClause(patch, ['role', 'weekly_hours', 'teaches'], 3);
+  await asOwner(db => db.query(`UPDATE tenant_members SET ${s.sql} WHERE tenant_id = $1 AND user_id = $2`, [tenantId, target, ...s.values]));
+  await audit(c, { actor: await getPerson(userId), target: await getPerson(target), tenant: tenantId, action: 'staff_updated', details: patch });
+  return c.json({ ok: true });
+});
+
+api.delete('/admin/staff/:userId', async c => {
+  const { userId, role: myRole, tenantId } = await requireRole(c, c.req.query('tenant_id'), MANAGE_STAFF);
+  const target = c.req.param('userId');
+  const current = await memberRole(target, tenantId);
+  if (!current) throw new HttpError(404, 'not_found');
+  if (current === 'owner' || target === userId) throw new HttpError(400, 'cannot_remove');
+  if (current === 'admin' && myRole !== 'owner' && myRole !== 'admin') throw new HttpError(403, 'not_allowed');
+  await asOwner(async db => {
+    await db.query('DELETE FROM schedule_slots WHERE tenant_id = $1 AND teacher_id = $2', [tenantId, target]);
+    await db.query('DELETE FROM tenant_members WHERE tenant_id = $1 AND user_id = $2', [tenantId, target]);
+  });
+  await audit(c, { actor: await getPerson(userId), target: await getPerson(target), tenant: tenantId, action: 'staff_removed', details: { role: current } });
+  return c.json({ ok: true });
+});
+
+/** Gera nova senha provisória para alguém da equipe (a pessoa troca em Configurações). */
+api.post('/admin/staff/:userId/password', async c => {
+  const b = await body(c);
+  const { userId, tenantId } = await requireRole(c, b.tenant_id, ['owner', 'admin', 'diretor', 'secretaria']);
+  const target = c.req.param('userId');
+  const current = await memberRole(target, tenantId);
+  if (!current || current === 'owner') throw new HttpError(400, 'not_allowed');
+  const temp = generatePassword();
+  await asOwner(async db => db.query('UPDATE app.users SET password_hash = $2 WHERE id = $1', [target, await hashPassword(temp)]));
+  await audit(c, { actor: await getPerson(userId), target: await getPerson(target), tenant: tenantId, action: 'staff_password_reset' });
+  return c.json({ temp_password: temp });
+});
+
+// ----- Quadro de horários -----
+
+api.get('/schedule', async c => {
+  const tenantId = c.req.query('tenant_id');
+  const userId = await requireMember(c, tenantId);
+  const role = await memberRole(userId, tenantId!);
+  // Professor sem cargo de gestão vê a própria agenda; ?teacher_id filtra.
+  const teacher = c.req.query('teacher_id') || (role && VIEW_OVERVIEW.includes(role) ? null : userId);
+  const classId = c.req.query('class_id') || null;
+  return c.json(await asOwner(db => db.query(
+    `SELECT s.*, u.full_name AS teacher_name, cl.name AS class_name, cl.subject
+     FROM schedule_slots s LEFT JOIN app.users u ON u.id = s.teacher_id LEFT JOIN classes cl ON cl.id = s.class_id
+     WHERE s.tenant_id = $1 AND ($2::uuid IS NULL OR s.teacher_id = $2) AND ($3::uuid IS NULL OR s.class_id = $3)
+     ORDER BY s.weekday, s.starts_at`, [tenantId, teacher, classId]).then(r => r.rows)));
+});
+
+async function checkSlot(db: Db, tenantId: string, slot: Record<string, any>, ignoreId: string | null) {
+  const weekday = Number(slot.weekday);
+  if (!(weekday >= 1 && weekday <= 7)) throw new HttpError(400, 'invalid_weekday');
+  if (!/^\d{2}:\d{2}/.test(String(slot.starts_at)) || !/^\d{2}:\d{2}/.test(String(slot.ends_at)) || String(slot.ends_at) <= String(slot.starts_at)) throw new HttpError(400, 'invalid_time');
+  if (slot.class_id && !(await db.query('SELECT 1 FROM classes WHERE id = $1 AND tenant_id = $2', [slot.class_id, tenantId])).rowCount) throw new HttpError(400, 'invalid_class');
+  if (slot.teacher_id && !(await db.query('SELECT 1 FROM tenant_members WHERE tenant_id = $1 AND user_id = $2', [tenantId, slot.teacher_id])).rowCount) throw new HttpError(400, 'invalid_teacher');
+  const clash = (col: string, value: string) => db.query(
+    `SELECT 1 FROM schedule_slots WHERE tenant_id = $1 AND weekday = $2 AND ${col} = $3 AND starts_at < $5::time AND ends_at > $4::time
+       AND ($6::uuid IS NULL OR id <> $6) LIMIT 1`, [tenantId, weekday, value, slot.starts_at, slot.ends_at, ignoreId]);
+  if (slot.teacher_id && (await clash('teacher_id', slot.teacher_id)).rowCount) throw new HttpError(409, 'teacher_conflict');
+  if (slot.class_id && (await clash('class_id', slot.class_id)).rowCount) throw new HttpError(409, 'class_conflict');
+  if (slot.room && String(slot.room).trim() && (await clash('lower(room)', String(slot.room).trim().toLowerCase())).rowCount) throw new HttpError(409, 'room_conflict');
+}
+
+api.post('/schedule', async c => {
+  const b = await body(c);
+  const { userId, tenantId } = await requireRole(c, b.tenant_id, MANAGE_STAFF);
+  const row = await ownerTx(async db => {
+    await checkSlot(db, tenantId, b, null);
+    return (await db.query(
+      `INSERT INTO schedule_slots (tenant_id, class_id, teacher_id, weekday, starts_at, ends_at, room, label)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+      [tenantId, b.class_id || null, b.teacher_id || null, Number(b.weekday), b.starts_at, b.ends_at, String(b.room || '').trim() || null, String(b.label || '').trim() || null])).rows[0];
+  });
+  await audit(c, { actor: await getPerson(userId), tenant: tenantId, action: 'schedule_added', details: { slot: row.id } });
+  return c.json(row);
+});
+
+api.patch('/schedule/:id', async c => {
+  const b = await body(c);
+  const { tenantId } = await requireRole(c, b.tenant_id, MANAGE_STAFF);
+  const id = c.req.param('id');
+  await ownerTx(async db => {
+    const cur = (await db.query('SELECT * FROM schedule_slots WHERE id = $1 AND tenant_id = $2', [id, tenantId])).rows[0];
+    if (!cur) throw new HttpError(404, 'not_found');
+    const next = { ...cur, ...b, starts_at: b.starts_at ?? String(cur.starts_at).slice(0, 5), ends_at: b.ends_at ?? String(cur.ends_at).slice(0, 5) };
+    await checkSlot(db, tenantId, next, id);
+    await db.query(`UPDATE schedule_slots SET class_id = $2, teacher_id = $3, weekday = $4, starts_at = $5, ends_at = $6, room = $7, label = $8 WHERE id = $1`,
+      [id, next.class_id || null, next.teacher_id || null, Number(next.weekday), next.starts_at, next.ends_at, String(next.room || '').trim() || null, String(next.label || '').trim() || null]);
+  });
+  return c.json({ ok: true });
+});
+
+api.delete('/schedule/:id', async c => {
+  const { tenantId } = await requireRole(c, c.req.query('tenant_id'), MANAGE_STAFF);
+  await asOwner(db => db.query('DELETE FROM schedule_slots WHERE id = $1 AND tenant_id = $2', [c.req.param('id'), tenantId]));
+  return c.json({ ok: true });
+});
+
+// ----- Painel geral da instituição -----
+
+api.get('/admin/overview', async c => {
+  const { tenantId } = await requireRole(c, c.req.query('tenant_id'), VIEW_OVERVIEW);
+  return c.json(await asOwner(async db => {
+    const totals = (await db.query(
+      `SELECT
+         (SELECT count(*) FROM tenant_members WHERE tenant_id = $1 AND teaches)::int AS teachers,
+         (SELECT count(*) FROM tenant_members WHERE tenant_id = $1)::int AS staff,
+         (SELECT count(DISTINCT cs.user_id) FROM class_students cs JOIN classes cl ON cl.id = cs.class_id WHERE cl.tenant_id = $1 AND NOT cl.archived)::int AS students,
+         (SELECT count(*) FROM classes WHERE tenant_id = $1 AND NOT archived)::int AS classes,
+         (SELECT count(*) FROM activities a JOIN classes cl ON cl.id = a.class_id WHERE cl.tenant_id = $1 AND a.status <> 'draft')::int AS activities,
+         (SELECT avg(s.score / NULLIF(s.max_score, 0) * 10) FROM activity_submissions s JOIN activities a ON a.id = s.activity_id
+            JOIN classes cl ON cl.id = a.class_id WHERE cl.tenant_id = $1)::float AS grade_avg,
+         (SELECT avg(CASE WHEN r.status = 'present' THEN 1.0 ELSE 0 END) FROM attendance_records r
+            JOIN attendance_sessions se ON se.id = r.session_id JOIN classes cl ON cl.id = se.class_id
+            WHERE cl.tenant_id = $1 AND r.status <> 'excused')::float AS attendance,
+         (SELECT COALESCE(sum(EXTRACT(EPOCH FROM (ends_at - starts_at)) / 3600), 0) FROM schedule_slots WHERE tenant_id = $1)::float AS scheduled_hours`,
+      [tenantId])).rows[0];
+    const classes = (await db.query(
+      `SELECT cl.id, cl.name, cl.subject, cl.segment, cl.shift, u.full_name AS teacher_name,
+         (SELECT count(*) FROM class_students cs WHERE cs.class_id = cl.id)::int AS students,
+         (SELECT count(*) FROM activities a WHERE a.class_id = cl.id AND a.status <> 'draft')::int AS activities,
+         (SELECT avg(s.score / NULLIF(s.max_score, 0) * 10) FROM activity_submissions s JOIN activities a ON a.id = s.activity_id WHERE a.class_id = cl.id)::float AS grade_avg,
+         (SELECT avg(CASE WHEN r.status = 'present' THEN 1.0 ELSE 0 END) FROM attendance_records r JOIN attendance_sessions se ON se.id = r.session_id
+            WHERE se.class_id = cl.id AND r.status <> 'excused')::float AS attendance,
+         (SELECT count(*) FROM attendance_sessions se WHERE se.class_id = cl.id)::int AS lessons,
+         (SELECT COALESCE(sum(EXTRACT(EPOCH FROM (ends_at - starts_at)) / 3600), 0) FROM schedule_slots s WHERE s.class_id = cl.id)::float AS weekly_hours
+       FROM classes cl LEFT JOIN app.users u ON u.id = cl.teacher_id
+       WHERE cl.tenant_id = $1 AND NOT cl.archived ORDER BY cl.name`, [tenantId])).rows;
+    return { totals, classes };
+  }));
+});
+
+// ----- Gestor da plataforma -----
+
+api.get('/platform/tenants', async c => {
+  const userId = requireUser(c);
+  const ok = await asOwner(db => db.query('SELECT platform_admin FROM app.users WHERE id = $1', [userId]).then(r => r.rows[0]?.platform_admin === true));
+  if (!ok) throw new HttpError(403, 'not_allowed');
+  return c.json(await asOwner(db => db.query(
+    `SELECT t.id, t.name, t.kind, t.created_at, o.full_name AS owner_name, o.email AS owner_email,
+       (SELECT count(*) FROM tenant_members m WHERE m.tenant_id = t.id)::int AS staff,
+       (SELECT count(*) FROM classes cl WHERE cl.tenant_id = t.id)::int AS classes,
+       (SELECT count(DISTINCT cs.user_id) FROM class_students cs JOIN classes cl ON cl.id = cs.class_id WHERE cl.tenant_id = t.id)::int AS students
+     FROM tenants t LEFT JOIN LATERAL (SELECT u.full_name, u.email FROM tenant_members m JOIN app.users u ON u.id = m.user_id
+       WHERE m.tenant_id = t.id AND m.role = 'owner' ORDER BY m.created_at LIMIT 1) o ON true
+     ORDER BY t.created_at DESC`).then(r => r.rows)));
 });

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Archive, ChevronRight, Loader2, Pencil, Plus, QrCode, Users } from 'lucide-react';
 import ClassEditDialog from '@/components/ClassEditDialog';
 import PeriodConfigFields from '@/components/PeriodConfigFields';
+import ClassOrgFields, { ClassOrg } from '@/components/ClassOrgFields';
 import { PeriodKind, periodSummary } from '@/lib/periods';
 import TeacherLayout from '@/components/TeacherLayout';
 import EmptyState from '@/components/EmptyState';
@@ -26,6 +27,7 @@ const ClassesPage = () => {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({ name: '', subject: '', school_year: String(new Date().getFullYear()) });
   const [pk, setPk] = useState<{ kind: PeriodKind | null; count: number | null }>({ kind: 'trimestre', count: 2 });
+  const [org, setOrg] = useState<ClassOrg>({ segment: '', shift: null, teacher_id: null });
 
   useEffect(() => {
     if (!tenant) return;
@@ -48,6 +50,9 @@ const ClassesPage = () => {
         school_year: Number(form.school_year) || new Date().getFullYear(),
         period_kind: pk.kind,
         period_count: pk.kind ? pk.count : null,
+        segment: org.segment.trim() || null,
+        shift: org.shift as ClassRoom['shift'],
+        teacher_id: org.teacher_id,
       });
       toast({ title: 'Turma criada!' });
       setOpen(false);
@@ -165,6 +170,7 @@ const ClassesPage = () => {
                   <Input id="class-year" type="number" value={form.school_year} onChange={e => setForm(f => ({ ...f, school_year: e.target.value }))} />
                 </div>
               </div>
+              <ClassOrgFields value={org} onChange={setOrg} />
               <PeriodConfigFields kind={pk.kind} count={pk.count} onChange={(kind, count) => setPk({ kind, count })} />
             </div>
             <DialogFooter>
