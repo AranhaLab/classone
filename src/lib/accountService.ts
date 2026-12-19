@@ -17,6 +17,8 @@ export interface PersonalData {
   submissions: { title: string; class_name: string; score: number; max_score: number; correct_count: number; question_count: number; submitted_at: string }[];
   attendance: { class_name: string; date: string; status: string }[];
   history: AuditEntry[];
+  /** Ficha aberta pela equipe: pode corrigir nome/RA e senha (o próprio aluno entrou numa turma sua). */
+  can_edit_account?: boolean;
 }
 
 export interface AdminStudent {
@@ -52,6 +54,7 @@ export const accountErrorMessage = (err: any) => {
     : m === 'weak_password' ? 'A senha precisa ter pelo menos 6 caracteres.'
     : m === 'name_required' ? 'Informe o nome completo (nome e sobrenome).'
     : m === 'ra_required' ? 'Informe o RA.'
+    : m === 'student_not_joined' ? 'Só dá para alterar a conta depois que o próprio aluno entrar numa turma sua.'
     : m === 'ra_in_use' ? 'Este RA já está em uso por outro aluno.'
     : m === 'class_not_found' ? 'Turma não encontrada.'
     : m === 'not_allowed' ? 'Você não tem permissão para isso.'

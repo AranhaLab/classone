@@ -21,7 +21,7 @@ const NAV: NavItem[] = [
   { to: '/configuracoes', label: 'Configurações', icon: Settings, mobile: false },
 ];
 const INSTITUTION_NAV: NavItem = { to: '/instituicao', label: 'Instituição', icon: Building2, mobile: false };
-const AGENDA_NAV: NavItem = { to: '/agenda', label: 'Minha agenda', icon: CalendarClock, mobile: false };
+const AGENDA_NAV: NavItem = { to: '/agenda', label: 'Meu quadro', icon: CalendarClock, mobile: false };
 const PLATFORM_NAV: NavItem = { to: '/plataforma', label: 'Plataforma', icon: Globe, mobile: false };
 
 const bottomItem = 'flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-[1.35rem] text-[11px] font-medium text-white/70 transition-colors hover:text-white';

@@ -1,5 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRightLeft, History, KeyRound, Loader2, Plus, Search, ShieldCheck, X } from 'lucide-react';
+import { canManageStaff } from '@/lib/institution';
 import TeacherLayout from '@/components/TeacherLayout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -53,6 +54,8 @@ const StudentPanel = ({ tenantId, studentId, classes, onChanged }: { tenantId: s
 
   return (
     <div className="space-y-6 pb-8">
+      {data.can_edit_account ? (
+        <>
       <form className="space-y-3" onSubmit={(e: FormEvent) => { e.preventDefault(); run(() => updateStudent(tenantId, studentId, { full_name: name, ra }), 'Dados corrigidos.'); }}>
         <div className="space-y-1.5"><Label>Nome completo</Label><Input value={name} onChange={e => setName(e.target.value)} /></div>
         <div className="space-y-1.5"><Label>RA</Label><Input value={ra} onChange={e => setRa(e.target.value.toUpperCase())} className="font-mono" /></div>
@@ -70,6 +73,12 @@ const StudentPanel = ({ tenantId, studentId, classes, onChanged }: { tenantId: s
         </div>
         <p className="mt-1 text-[11px] text-muted-foreground">Oriente o aluno a trocar a senha em "Minha conta" depois de entrar.</p>
       </div>
+        </>
+      ) : (
+        <p className="rounded-lg bg-secondary/50 px-3 py-2 text-sm">
+          RA <span className="font-mono">{data.user.ra}</span>. Nome, RA e senha só podem ser alterados depois que o próprio aluno entrar numa turma sua pelo código ou QR Code.
+        </p>
+      )}
 
       <div>
         <h3 className="mb-2 text-sm font-bold">Turmas</h3>
@@ -191,7 +200,7 @@ const TeacherStudentsPage = () => {
         </>
       ) : (
         <div className="rounded-2xl border border-border bg-card p-4">
-          <p className="mb-3 text-xs text-muted-foreground">Últimas 500 ações sobre dados de alunos e da instituição.</p>
+          <p className="mb-3 text-xs text-muted-foreground">{canManageStaff(tenant?.role) ? 'Últimas 500 ações sobre dados de alunos e da instituição.' : 'Suas últimas ações sobre dados de alunos.'}</p>
           <AuditList items={audit} showTarget />
         </div>
       )}

@@ -159,15 +159,9 @@ api.get('/classes', async c => {
   const ids = idList(c.req.query('ids'));
   if (ids.length) return c.json(await rows(c, 'SELECT * FROM classes WHERE id = ANY($1::uuid[]) ORDER BY name', [ids]));
   const tenantId = c.req.query('tenant_id');
-  // Professor (cargo "member") vê só as turmas dele; a gestão vê todas da instituição.
-  const role = tenantId ? await memberRole(uid(c)!, tenantId) : null;
-  if (role === 'member' && c.req.query('all') !== '1') {
-    return c.json(await rows(c,
-      `SELECT * FROM classes WHERE tenant_id = $1 AND (teacher_id = $2 OR created_by = $2
-         OR EXISTS (SELECT 1 FROM schedule_slots s WHERE s.class_id = classes.id AND s.teacher_id = $2))
-       ORDER BY archived, name`, [tenantId, uid(c)]));
-  }
-  return c.json(await rows(c, 'SELECT * FROM classes WHERE tenant_id = $1 ORDER BY archived, name', [tenantId]));
+  // O RLS decide: a gestão recebe todas; o professor, só as dele.
+  return c.json(await rows(c, `SELECT c.*, (SELECT u.full_name FROM app.users u WHERE u.id = c.teacher_id) AS teacher_name
+     FROM classes c WHERE c.tenant_id = $1 ORDER BY c.archived, c.name`, [tenantId]));
 });
 
 api.get('/classes/:id', async c => {
@@ -178,24 +172,33 @@ api.get('/classes/:id', async c => {
 api.post('/classes', async c => {
   const userId = requireUser(c);
   const b = await body(c);
+  // Professor cria turma para si; a gestão escolhe o responsável (ou deixa sem).
+  const manager = MANAGE_STAFF.includes((await memberRole(userId, b.tenant_id)) ?? '');
+  const teacherId = manager && b.teacher_id !== undefined ? b.teacher_id || null : userId;
+  if (teacherId && !(await memberRole(teacherId, b.tenant_id))) throw new HttpError(400, 'invalid_teacher');
   return c.json(await one(c,
     `INSERT INTO classes (tenant_id, name, subject, school_year, created_by, period_kind, period_count, teacher_id, segment, shift)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
     [b.tenant_id, b.name, b.subject ?? null, b.school_year, userId, b.period_kind ?? null, b.period_count ?? null,
-      b.teacher_id || userId, b.segment ?? null, b.shift ?? null]));
+      teacherId, b.segment ?? null, b.shift ?? null]));
 });
 
 api.patch('/classes/:id', async c => {
-  requireUser(c);
-  const s = setClause(await body(c), ['name', 'subject', 'school_year', 'archived', 'period_kind', 'period_count', 'teacher_id', 'segment', 'shift'], 2);
-  await rows(c, `UPDATE classes SET ${s.sql} WHERE id = $1`, [c.req.param('id'), ...s.values]);
+  const userId = requireUser(c);
+  const b = await body(c);
+  const cls = await one(c, 'SELECT id, tenant_id FROM classes WHERE id = $1', [c.req.param('id')]);
+  if (!MANAGE_STAFF.includes((await memberRole(userId, cls.tenant_id)) ?? '')) delete b.teacher_id; // só a gestão troca o professor
+  else if (b.teacher_id && !(await memberRole(b.teacher_id, cls.tenant_id))) throw new HttpError(400, 'invalid_teacher');
+  const s = setClause(b, ['name', 'subject', 'school_year', 'archived', 'period_kind', 'period_count', 'teacher_id', 'segment', 'shift'], 2);
+  await one(c, `UPDATE classes SET ${s.sql} WHERE id = $1 RETURNING id`, [cls.id, ...s.values]);
   return c.json({ ok: true });
 });
 
 /** Exclui a turma com tudo dela (alunos vinculados, atividades, notas, chamada e quizzes). */
 api.delete('/classes/:id', async c => {
   const userId = requireUser(c);
-  const cls = await one(c, 'SELECT id, name, tenant_id FROM classes WHERE id = $1', [c.req.param('id')]);
+  const cls = await one(c, 'SELECT id, name, tenant_id, teacher_id FROM classes WHERE id = $1', [c.req.param('id')]);
+  if (cls.teacher_id !== userId && !MANAGE_STAFF.includes((await memberRole(userId, cls.tenant_id)) ?? '')) throw new HttpError(403, 'not_allowed');
   const count = await rows(c, 'SELECT count(*)::int AS n FROM class_students WHERE class_id = $1', [cls.id]);
   await rows(c, 'DELETE FROM classes WHERE id = $1', [cls.id]);
   await audit(c, { actor: await getPerson(userId), tenant: cls.tenant_id, action: 'class_deleted', details: { class: cls.name, students: count[0]?.n ?? 0 } });
@@ -628,59 +631,82 @@ api.patch('/tenants/:id', async c => {
 
 // ----- Professor: gestão dos alunos -----
 
-/** O aluno tem matrícula em alguma turma da instituição. */
-const studentInTenant = (studentId: string, tenantId: string) =>
+/** O aluno está em alguma turma que a pessoa gerencia (gestão: qualquer uma da instituição; professor: as dele). */
+const studentOf = (studentId: string, tenantId: string, userId: string, selfJoined = false) =>
   asOwner(db => db.query(
-    `SELECT 1 FROM class_students cs JOIN classes c ON c.id = cs.class_id WHERE cs.user_id = $1 AND c.tenant_id = $2 LIMIT 1`,
-    [studentId, tenantId]).then(r => (r.rowCount ?? 0) > 0));
+    `SELECT 1 FROM class_students cs JOIN classes c ON c.id = cs.class_id WHERE cs.user_id = $1 AND c.tenant_id = $2
+       AND user_manages_class(c.id, $3) AND (cs.self_joined OR NOT $4::boolean) LIMIT 1`,
+    [studentId, tenantId, userId, selfJoined]).then(r => (r.rowCount ?? 0) > 0));
 
-const classInTenant = (classId: string, tenantId: string) =>
-  asOwner(db => db.query('SELECT id, name FROM classes WHERE id = $1 AND tenant_id = $2', [classId, tenantId]).then(r => r.rows[0] ?? null));
+const managedClass = (classId: string, tenantId: string, userId: string) =>
+  asOwner(db => db.query('SELECT id, name FROM classes WHERE id = $1 AND tenant_id = $2 AND user_manages_class(id, $3)', [classId, tenantId, userId]).then(r => r.rows[0] ?? null));
 
 /** Professor da instituição e aluno ligado a ela (ou, para incluir em turma, qualquer conta de aluno). */
-async function requireStudentAccess(c: Context<Env>, studentId: string, opts: { allowOutside?: boolean } = {}) {
+async function requireStudentAccess(c: Context<Env>, studentId: string, opts: { allowOutside?: boolean; account?: boolean } = {}) {
   const tenantId = c.req.query('tenant_id');
   const teacherId = await requireMember(c, tenantId);
   const student = await getPerson(studentId);
   if (!student || student.account_type !== 'student') throw new HttpError(404, 'not_found');
-  if (!opts.allowOutside && !(await studentInTenant(studentId, tenantId!))) throw new HttpError(403, 'not_allowed');
+  if (!opts.allowOutside && !(await studentOf(studentId, tenantId!, teacherId))) throw new HttpError(403, 'not_allowed');
+  // Nome, RA e senha são da conta do aluno: só se ele mesmo entrou numa turma desta pessoa.
+  if (opts.account && !(await studentOf(studentId, tenantId!, teacherId, true))) throw new HttpError(403, 'student_not_joined');
   return { teacher: await getPerson(teacherId), student, tenantId: tenantId! };
 }
 
 /** Lista os alunos da instituição (com as turmas). `q` filtra por nome ou RA; RA exato acha também quem ainda não está em turma. */
 api.get('/admin/students', async c => {
   const tenantId = c.req.query('tenant_id');
-  await requireMember(c, tenantId);
+  const userId = await requireMember(c, tenantId);
   const q = String(c.req.query('q') || '').trim();
   const list = await asOwner(db => db.query(
     `WITH base AS (
        SELECT u.id FROM app.users u
        WHERE u.account_type = 'student' AND (
-         EXISTS (SELECT 1 FROM class_students cs JOIN classes c ON c.id = cs.class_id WHERE cs.user_id = u.id AND c.tenant_id = $1)
+         EXISTS (SELECT 1 FROM class_students cs JOIN classes c ON c.id = cs.class_id WHERE cs.user_id = u.id AND c.tenant_id = $1 AND user_manages_class(c.id, $3))
          OR ($2 <> '' AND u.ra = upper($2))
        )
      )
      SELECT u.id, u.full_name, u.ra, u.created_at, u.terms_accepted_at,
        COALESCE((SELECT jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name, 'subject', c.subject) ORDER BY c.name)
-         FROM class_students cs JOIN classes c ON c.id = cs.class_id WHERE cs.user_id = u.id AND c.tenant_id = $1), '[]') AS classes
+         FROM class_students cs JOIN classes c ON c.id = cs.class_id WHERE cs.user_id = u.id AND c.tenant_id = $1 AND user_manages_class(c.id, $3)), '[]') AS classes
      FROM app.users u JOIN base b ON b.id = u.id
      WHERE $2 = '' OR u.full_name ILIKE '%' || $2 || '%' OR u.ra ILIKE '%' || $2 || '%'
-     ORDER BY u.full_name LIMIT 500`, [tenantId, q]).then(r => r.rows));
+     ORDER BY u.full_name LIMIT 500`, [tenantId, q, userId]).then(r => r.rows));
   return c.json(list);
 });
 
 api.get('/admin/students/:id', async c => {
-  const { tenantId } = await requireStudentAccess(c, c.req.param('id'), { allowOutside: true });
-  const data = await personalData(c.req.param('id'));
-  if (!data) throw new HttpError(404, 'not_found');
-  // Só o que é desta instituição.
-  const inTenant = await asOwner(db => db.query('SELECT id FROM classes WHERE tenant_id = $1', [tenantId]).then(r => new Set(r.rows.map(x => x.id))));
-  return c.json({ ...data, classes: data.classes.filter((k: any) => inTenant.has(k.id)), institutions: undefined });
+  const { teacher, student, tenantId } = await requireStudentAccess(c, c.req.param('id'), { allowOutside: true });
+  // Aluno de fora das turmas da pessoa: só o necessário para incluir numa turma.
+  if (!(await studentOf(student.id, tenantId, teacher.id))) {
+    return c.json({ user: { id: student.id, full_name: student.full_name, ra: student.ra, created_at: null, terms_accepted_at: null },
+      classes: [], submissions: [], attendance: [], history: [], can_edit_account: false });
+  }
+  const manager = MANAGE_STAFF.includes((await memberRole(teacher.id, tenantId)) ?? '');
+  const data = await asOwner(async db => {
+    const visible = 'c.tenant_id = $2 AND user_manages_class(c.id, $3)';
+    const p = [student.id, tenantId, teacher.id];
+    const q = (sql: string, params: unknown[] = p) => db.query(sql, params).then(r => r.rows);
+    return {
+      user: (await q('SELECT id, full_name, ra, email, account_type, created_at, updated_at, terms_version, terms_accepted_at FROM app.users WHERE id = $1', [student.id]))[0],
+      classes: await q(`SELECT c.id, c.name, c.subject, c.school_year, cs.display_name, cs.ra, cs.joined_at
+        FROM class_students cs JOIN classes c ON c.id = cs.class_id WHERE cs.user_id = $1 AND ${visible} ORDER BY c.name`),
+      submissions: await q(`SELECT a.title, c.name AS class_name, s.score, s.max_score, s.correct_count, s.question_count, s.submitted_at
+        FROM activity_submissions s JOIN activities a ON a.id = s.activity_id JOIN classes c ON c.id = a.class_id
+        WHERE s.user_id = $1 AND ${visible} ORDER BY s.submitted_at DESC`),
+      attendance: await q(`SELECT c.name AS class_name, se.held_on AS date, r.status
+        FROM attendance_records r JOIN attendance_sessions se ON se.id = r.session_id JOIN classes c ON c.id = se.class_id
+        WHERE r.user_id = $1 AND ${visible} ORDER BY se.held_on DESC`),
+      history: await q(`SELECT at, action, actor_name, details FROM audit_log
+        WHERE target_user_id = $1 AND tenant_id = $2 AND ($4::boolean OR actor_id = $3) ORDER BY at DESC LIMIT 300`, [...p, manager]),
+    };
+  });
+  return c.json({ ...data, can_edit_account: await studentOf(student.id, tenantId, teacher.id, true) });
 });
 
 /** Corrige nome e RA da conta (reflete nas turmas). */
 api.patch('/admin/students/:id', async c => {
-  const { teacher, student, tenantId } = await requireStudentAccess(c, c.req.param('id'));
+  const { teacher, student, tenantId } = await requireStudentAccess(c, c.req.param('id'), { account: true });
   const b = await body(c);
   const name = b.full_name !== undefined ? String(b.full_name).trim().replace(/\s+/g, ' ') : student.full_name;
   const ra = b.ra !== undefined ? normalizeRa(b.ra) : student.ra;
@@ -700,7 +726,7 @@ api.patch('/admin/students/:id', async c => {
 
 /** Professor redefine a senha do aluno (ex.: esqueceu). */
 api.post('/admin/students/:id/password', async c => {
-  const { teacher, student, tenantId } = await requireStudentAccess(c, c.req.param('id'));
+  const { teacher, student, tenantId } = await requireStudentAccess(c, c.req.param('id'), { account: true });
   const { password } = await body(c);
   if (String(password || '').length < MIN_PASSWORD) throw new HttpError(400, 'weak_password');
   await asOwner(async db => db.query('UPDATE app.users SET password_hash = $2, updated_at = now() WHERE id = $1', [student.id, await hashPassword(password)]));
@@ -712,17 +738,19 @@ api.post('/admin/students/:id/password', async c => {
 api.post('/admin/students/:id/classes', async c => {
   const { teacher, student, tenantId } = await requireStudentAccess(c, c.req.param('id'), { allowOutside: true });
   const { class_id, from_class_id } = await body(c);
-  const target = await classInTenant(class_id, tenantId);
+  const target = await managedClass(class_id, tenantId, teacher.id);
   if (!target) throw new HttpError(404, 'class_not_found');
-  const from = from_class_id ? await classInTenant(from_class_id, tenantId) : null;
+  const from = from_class_id ? await managedClass(from_class_id, tenantId, teacher.id) : null;
   if (from_class_id && !from) throw new HttpError(404, 'class_not_found');
   await ownerTx(async db => {
     const clash = await db.query(
       'SELECT 1 FROM class_students WHERE class_id = $1 AND upper(ra) = upper($2) AND user_id <> $3', [target.id, student.ra, student.id]);
     if (clash.rowCount) throw new HttpError(409, 'ra_in_use');
     await db.query(
-      `INSERT INTO class_students (class_id, user_id, display_name, ra) VALUES ($1, $2, $3, $4) ON CONFLICT (class_id, user_id) DO NOTHING`,
-      [target.id, student.id, student.full_name, student.ra]);
+      `INSERT INTO class_students (class_id, user_id, display_name, ra, self_joined)
+       VALUES ($1, $2, $3, $4, COALESCE((SELECT self_joined FROM class_students WHERE class_id = $5 AND user_id = $2), false))
+       ON CONFLICT (class_id, user_id) DO NOTHING`,
+      [target.id, student.id, student.full_name, student.ra, from?.id ?? null]);
     if (from && from.id !== target.id) await db.query('DELETE FROM class_students WHERE class_id = $1 AND user_id = $2', [from.id, student.id]);
   });
   await audit(c, { actor: teacher, target: student, tenant: tenantId, action: from ? 'student_moved' : 'student_enrolled',
@@ -732,7 +760,7 @@ api.post('/admin/students/:id/classes', async c => {
 
 api.delete('/admin/students/:id/classes/:classId', async c => {
   const { teacher, student, tenantId } = await requireStudentAccess(c, c.req.param('id'));
-  const target = await classInTenant(c.req.param('classId'), tenantId);
+  const target = await managedClass(c.req.param('classId'), tenantId, teacher.id);
   if (!target) throw new HttpError(404, 'class_not_found');
   await asOwner(db => db.query('DELETE FROM class_students WHERE class_id = $1 AND user_id = $2', [target.id, student.id]));
   await audit(c, { actor: teacher, target: student, tenant: tenantId, action: 'student_unenrolled', details: { class: target.name } });
@@ -742,15 +770,16 @@ api.delete('/admin/students/:id/classes/:classId', async c => {
 /** Trilha de auditoria da instituição (ações de professores e dos alunos dela). */
 api.get('/admin/audit', async c => {
   const tenantId = c.req.query('tenant_id');
-  await requireMember(c, tenantId);
+  const userId = await requireMember(c, tenantId);
+  // Professor vê só as próprias ações; a gestão vê as da instituição.
+  const manager = MANAGE_STAFF.includes((await memberRole(userId, tenantId!)) ?? '');
   const student = c.req.query('user_id');
   return c.json(await asOwner(db => db.query(
     `SELECT a.id, a.at, a.action, a.actor_name, a.target_name, a.target_user_id, a.details
      FROM audit_log a
-     WHERE (a.tenant_id = $1 OR a.target_user_id IN (
-              SELECT cs.user_id FROM class_students cs JOIN classes c ON c.id = cs.class_id WHERE c.tenant_id = $1))
+     WHERE a.tenant_id = $1 AND ($3::boolean OR a.actor_id = $4)
        AND ($2::uuid IS NULL OR a.target_user_id = $2::uuid)
-     ORDER BY a.at DESC LIMIT 500`, [tenantId, student || null]).then(r => r.rows)));
+     ORDER BY a.at DESC LIMIT 500`, [tenantId, student || null, manager, userId]).then(r => r.rows)));
 });
 
 // ================= Instituição: cadastros, equipe, quadro de horários e painel =================
@@ -825,6 +854,7 @@ api.get('/admin/staff', async c => {
   const { tenantId } = await requireRole(c, c.req.query('tenant_id'), VIEW_OVERVIEW);
   return c.json(await asOwner(db => db.query(
     `SELECT u.id, u.full_name, u.email, m.role, m.weekly_hours, m.teaches, m.created_at,
+       (m.account_created AND NOT EXISTS (SELECT 1 FROM tenant_members o WHERE o.user_id = u.id AND o.tenant_id <> $1)) AS can_reset_password,
        COALESCE((SELECT sum(EXTRACT(EPOCH FROM (s.ends_at - s.starts_at)) / 3600) FROM schedule_slots s
          WHERE s.tenant_id = $1 AND s.teacher_id = u.id), 0)::float AS scheduled_hours,
        (SELECT count(*) FROM classes cl WHERE cl.tenant_id = $1 AND cl.teacher_id = u.id AND NOT cl.archived)::int AS classes
@@ -858,8 +888,8 @@ api.post('/admin/staff', async c => {
     }
     const exists = await db.query('SELECT 1 FROM tenant_members WHERE tenant_id = $1 AND user_id = $2', [tenantId, person.id]);
     if (exists.rowCount) throw new HttpError(409, 'already_member');
-    await db.query('INSERT INTO tenant_members (tenant_id, user_id, role, weekly_hours, teaches) VALUES ($1, $2, $3, $4, $5)',
-      [tenantId, person.id, role, b.weekly_hours === '' || b.weekly_hours == null ? null : Number(b.weekly_hours), b.teaches !== false]);
+    await db.query('INSERT INTO tenant_members (tenant_id, user_id, role, weekly_hours, teaches, account_created) VALUES ($1, $2, $3, $4, $5, $6)',
+      [tenantId, person.id, role, b.weekly_hours === '' || b.weekly_hours == null ? null : Number(b.weekly_hours), b.teaches !== false, !!tempPassword]);
     return { person, tempPassword };
   });
   await audit(c, { actor: await getPerson(userId), target: result.person, tenant: tenantId, action: 'staff_added', details: { role, new_account: !!result.tempPassword } });
@@ -875,6 +905,7 @@ api.patch('/admin/staff/:userId', async c => {
   if (current === 'owner' && 'role' in b && b.role !== 'owner') throw new HttpError(400, 'owner_role_fixed');
   if ('role' in b && b.role !== current) {
     if (!STAFF_ROLES.includes(b.role)) throw new HttpError(400, 'invalid_role');
+    if (target === userId) throw new HttpError(403, 'own_role');
     if ((b.role === 'admin' || current === 'admin') && myRole !== 'owner' && myRole !== 'admin') throw new HttpError(403, 'not_allowed');
   }
   const patch: Record<string, any> = {};
@@ -905,10 +936,16 @@ api.delete('/admin/staff/:userId', async c => {
 /** Gera nova senha provisória para alguém da equipe (a pessoa troca em Configurações). */
 api.post('/admin/staff/:userId/password', async c => {
   const b = await body(c);
-  const { userId, tenantId } = await requireRole(c, b.tenant_id, ['owner', 'admin', 'diretor', 'secretaria']);
+  const { userId, role: myRole, tenantId } = await requireRole(c, b.tenant_id, ['owner', 'admin', 'diretor', 'secretaria']);
   const target = c.req.param('userId');
   const current = await memberRole(target, tenantId);
   if (!current || current === 'owner') throw new HttpError(400, 'not_allowed');
+  if (current === 'admin' && myRole !== 'owner' && myRole !== 'admin') throw new HttpError(403, 'not_allowed');
+  // Conta que já existia (só vinculada) ou usada em outra instituição é da pessoa: ninguém troca a senha por ela.
+  const ours = await asOwner(db => db.query(
+    `SELECT 1 FROM tenant_members m WHERE m.tenant_id = $1 AND m.user_id = $2 AND m.account_created
+       AND NOT EXISTS (SELECT 1 FROM tenant_members o WHERE o.user_id = $2 AND o.tenant_id <> $1)`, [tenantId, target]).then(r => r.rowCount));
+  if (!ours) throw new HttpError(403, 'account_not_ours');
   const temp = generatePassword();
   await asOwner(async db => db.query('UPDATE app.users SET password_hash = $2 WHERE id = $1', [target, await hashPassword(temp)]));
   await audit(c, { actor: await getPerson(userId), target: await getPerson(target), tenant: tenantId, action: 'staff_password_reset' });
@@ -921,8 +958,8 @@ api.get('/schedule', async c => {
   const tenantId = c.req.query('tenant_id');
   const userId = await requireMember(c, tenantId);
   const role = await memberRole(userId, tenantId!);
-  // Professor sem cargo de gestão vê a própria agenda; ?teacher_id filtra.
-  const teacher = c.req.query('teacher_id') || (role && VIEW_OVERVIEW.includes(role) ? null : userId);
+  // Professor recebe sempre e só o próprio quadro; ?teacher_id só vale para a gestão.
+  const teacher = role && VIEW_OVERVIEW.includes(role) ? c.req.query('teacher_id') || null : userId;
   const classId = c.req.query('class_id') || null;
   return c.json(await asOwner(db => db.query(
     `SELECT s.*, u.full_name AS teacher_name, cl.name AS class_name, cl.subject

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Archive, ChevronRight, Loader2, Pencil, Plus, QrCode, Users } from 'lucide-react';
 import ClassEditDialog from '@/components/ClassEditDialog';
 import PeriodConfigFields from '@/components/PeriodConfigFields';
+import { canManageStaff, canViewOverview } from '@/lib/institution';
 import ClassOrgFields, { ClassOrg } from '@/components/ClassOrgFields';
 import { PeriodKind, periodSummary } from '@/lib/periods';
 import TeacherLayout from '@/components/TeacherLayout';
@@ -38,6 +39,9 @@ const ClassesPage = () => {
       .finally(() => setLoading(false));
   }, [tenant?.id]);
 
+  // A gestão vê as turmas de todos; o card mostra de quem é cada uma.
+  const showTeacher = canViewOverview(tenant?.role) && tenant?.kind !== 'independente';
+
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
     if (!tenant || !form.name.trim()) return;
@@ -52,7 +56,7 @@ const ClassesPage = () => {
         period_count: pk.kind ? pk.count : null,
         segment: org.segment.trim() || null,
         shift: org.shift as ClassRoom['shift'],
-        teacher_id: org.teacher_id,
+        teacher_id: canManageStaff(tenant.role) && tenant.kind !== 'independente' ? org.teacher_id : undefined,
       });
       toast({ title: 'Turma criada!' });
       setOpen(false);
@@ -101,6 +105,7 @@ const ClassesPage = () => {
                   <div className="min-w-0">
                     <p className="font-display font-semibold text-lg truncate">{c.name}</p>
                     <p className="text-sm text-muted-foreground truncate">{c.subject || 'Sem disciplina'} · {c.school_year} · {periodSummary(c)}</p>
+                    {showTeacher && <p className="mt-0.5 truncate text-xs font-medium text-primary">{c.teacher_name ? `Prof. ${c.teacher_name}` : 'Sem professor'}</p>}
                   </div>
                   <button
                     type="button"
@@ -144,7 +149,10 @@ const ClassesPage = () => {
       <ClassEditDialog
         classRoom={editing}
         onClose={() => setEditing(null)}
-        onSaved={c => setClasses(prev => prev.map(x => (x.id === c.id ? c : x)))}
+        onSaved={c => {
+          setClasses(prev => prev.map(x => (x.id === c.id ? c : x)));
+          if (tenant) fetchClasses(tenant.id).then(setClasses).catch(() => {}); // traz o nome do professor novo
+        }}
         onDeleted={id => setClasses(prev => prev.filter(x => x.id !== id))}
       />
 

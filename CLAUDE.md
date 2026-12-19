@@ -26,7 +26,8 @@ O projeto nasceu como **"Mestre do Quiz"**, um quiz de equipes para aulas de Ban
   - **Gestor da plataforma** (`app.users.platform_admin`, ligado por `server/scripts/set-platform-admin.ts`): vê `/plataforma` com todas as instituições.
   - **Instituição** (`tenants.kind`): ensino superior (`faculdade`, `universidade`), básico (`escola`, `colegio`), `curso`, `outro`, ou `independente` (espaço do professor avulso). Os rótulos mudam pelo tipo (`termsFor` em `src/lib/institution.ts`: Curso × Série/ano, Disciplina × Componente).
   - **Cargos** (`tenant_members.role`): `owner` = super admin (quem cadastrou a instituição), `admin` = gestor geral, `diretor`, `vice_diretor`, `pedagogo` (escola), `coordenador`, `secretaria`, `monitor`, `member` = professor. Cargos oferecidos por tipo: `rolesFor`.
-  - **Permissões** (API, `MANAGE_STAFF` / `VIEW_OVERVIEW` em `routes.ts`, espelhadas em `canManageStaff` / `canViewOverview`): owner, admin, diretor, vice, coordenador e secretaria cadastram equipe, turmas de qualquer professor e o quadro de horários; pedagogo só vê o painel; só owner/admin mexem em gestor geral e nos dados da instituição. Professor (`member`) lista só as turmas dele (`teacher_id`, `created_by` ou aula no quadro).
+  - **Permissões** (API, `MANAGE_STAFF` / `VIEW_OVERVIEW` em `routes.ts`, espelhadas em `canManageStaff` / `canViewOverview`): owner, admin, diretor, vice, coordenador e secretaria cadastram equipe, turmas de qualquer professor e o quadro de horários; pedagogo só vê o painel; só owner/admin mexem em gestor geral e nos dados da instituição. Professor (`member`) não vê nada da instituição: só as turmas dele (`teacher_id` ou aula no quadro), com as atividades, notas, chamada, quizzes e alunos delas, e o próprio quadro de horários. Pedagogo lê turmas, notas e presença de todas; monitor lê turmas e faz chamada. A regra está no RLS (`0018`); rotas com `asOwner` usam `user_manages_class(turma, usuário)`.
+  - **Contas alheias**: a equipe só corrige nome/RA/senha de aluno que entrou por conta própria numa turma dela (`class_students.self_joined`); incluir o aluno pelo RA não dá esse direito. Senha provisória da equipe só para conta criada pela própria instituição (`tenant_members.account_created`) e que não está em outra. Não afrouxe: qualquer um pode criar instituição em `/cadastro`.
 - **Cadastro** (`/cadastro`): escolha entre **Instituição** (cria instituição + conta do super admin), **Professor** (avulso, ganha um tenant `independente`) e **Aluno** (RA). A gestão cadastra a equipe pelo e-mail: conta existente só é vinculada; conta nova recebe senha provisória mostrada uma vez.
 - **Multitenant**: cada instituição é um tenant. Professores são membros do tenant (`tenant_members`). Alunos não são membros; eles se ligam às turmas por `class_students`.
 
@@ -104,7 +105,7 @@ Dockerfile                   build do front + imagem Node com API e front
 | `/login` | professor e gestão | Login por e-mail e senha. Mostra seletor de instituição se houver várias. Links "Criar conta" (`/cadastro`) e "Sou aluno". |
 | `/cadastro`, `/cadastro/instituicao`, `/cadastro/professor`, `/cadastro/aluno` | público | Escolha do tipo de conta e os três cadastros. |
 | `/instituicao?aba=painel\|equipe\|horarios` | gestão | Painel geral (totais, média, frequência, aulas por turma), equipe (cargo, carga horária × horas no quadro, senha provisória) e quadro de horários semanal (conflito de professor, turma e sala). |
-| `/agenda` | professor em instituição | Aulas da semana dele no quadro e carga contratada. |
+| `/agenda` ("Meu quadro") | professor em instituição | Aulas da semana dele no quadro e carga contratada. |
 | `/plataforma` | gestor da plataforma | Todas as instituições com responsável e números. |
 | `/aluno/login` | público | Login do aluno (RA e senha) com opção "Ainda não tenho conta". É a tela aberta pelo **QR de acesso do aluno** (botão no menu do professor). |
 | `/entrar`, `/entrar/:code`, `/entrar?ler=1` | público | Entrada na turma por código ou QR (`?ler=1` abre o leitor de câmera). Sem login: cadastro ou login por RA e já entra na turma. Logado: entra direto. |
@@ -153,6 +154,7 @@ As migrações ficam em `server/db/migrations` e a API aplica as pendentes ao su
 15. `0015_cores_equipes.sql`: `quizzes.team_colors` (índice da paleta por equipe). Na sala, a cor vai em `quiz_sessions.teams[].color`.
 16. `0016_periodos_disciplina.sql`: `classes.period_kind/period_count` (bimestre, trimestre, semestre, módulo ou etapa, 1–12) e `period` em `activities`, `quizzes` e `quiz_sessions`; trigger copia o período da sessão para a atividade gerada pelo quiz.
 17. `0017_instituicao_camadas.sql`: `tenants.kind` aceita `independente` e ganha `created_by`; cargos novos em `tenant_members.role` mais `weekly_hours` (carga contratada) e `teaches`; `app.users.platform_admin`; `classes.teacher_id/segment/shift`; tabela `schedule_slots` (quadro de horários; leitura por membros, escrita só pela API).
+18. `0018_acesso_por_cargo.sql`: acesso por cargo no RLS (`is_tenant_manager`, `teaches_class`, `user_manages_class`, `class_role_in`; `is_class_teacher` e derivadas passam a exigir vínculo com a turma), `quizzes.created_by`, `class_students.self_joined`, `tenant_members.account_created`; auditoria da instituição só para a gestão.
 
 Migração nova: crie `NNNN_nome.sql` na pasta. Tabela nova precisa de `GRANT ... TO app_user` e RLS; função nova precisa de `GRANT EXECUTE` (o padrão de `PUBLIC` foi revogado só para as funções que já existiam, então revogue também nas novas).
 
@@ -187,7 +189,7 @@ Migração nova: crie `NNNN_nome.sql` na pasta. Tabela nova precisa de `GRANT ..
   - `/termos` e `/privacidade` (`LegalContent.tsx`); controlador e e-mail do encarregado em `src/lib/legal.ts`.
   - O cadastro do aluno exige o aceite (`accept_terms`, erro `terms_required`). `TERMS_VERSION` fica em `src/lib/legal.ts` e `server/src/auth.ts` (mudar os dois juntos); quem não aceitou a versão atual vê o `TermsGate` ao entrar.
   - Aluno: `/aluno/conta` mostra todos os dados, troca nome e senha, baixa os dados (JSON), mostra o histórico e exclui a conta (com senha).
-  - Professor: `/alunos` lista os alunos da instituição (RA exato acha quem não tem turma), ficha com correção de nome/RA, redefinição de senha, adicionar/trocar/tirar de turma e histórico; aba Auditoria. `/configuracoes`: perfil, senha, nome e tipo da instituição (só `owner`/`admin`).
+  - Professor: `/alunos` lista os alunos das turmas dele, ou de toda a instituição para a gestão (RA exato acha quem não tem turma), ficha com correção de nome/RA, redefinição de senha, adicionar/trocar/tirar de turma e histórico; aba Auditoria (professor vê só as próprias ações). `/configuracoes`: perfil, senha, nome e tipo da instituição (só `owner`/`admin`).
   - Toda alteração de dados de aluno, login, cadastro e troca de senha vai para `audit_log` (função `audit` em `routes.ts`).
 - **Partida por equipes salva no navegador** (`localStorage` `classone.game`): recarregar ou sair e voltar continua; só zera em "Novo jogo". A aba Gamificação mostra "em andamento" (local e quizzes ao vivo abertos, `GET /api/quiz-sessions`).
 - **Turmas**: editar (nome, disciplina, ano), arquivar/reativar e excluir pelo lápis no card da lista ou em "Editar turma" dentro dela (`ClassEditDialog`). Excluir pede o nome da turma, apaga tudo dela em cascata (as contas dos alunos ficam) e vai para a auditoria.
@@ -288,7 +290,6 @@ Migração nova: crie `NNNN_nome.sql` na pasta. Tabela nova precisa de `GRANT ..
 
 ## Próximos passos possíveis da gestão
 
-- RLS por cargo: hoje a API filtra o que cada cargo vê, mas o banco ainda deixa qualquer membro ler as turmas da instituição pelo id. O monitor ainda usa o mesmo acesso do professor (deveria ver só a chamada).
 - Gestão cadastrar alunos em lote (hoje o aluno se cadastra pelo QR/RA, e a gestão vincula em `/alunos`).
 - Chamada obrigatória e painel de presença por aluno/período para escolas; calendário letivo e reposições no quadro.
 - Troca obrigatória da senha provisória no primeiro acesso.

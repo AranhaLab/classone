@@ -119,7 +119,7 @@ const StaffPanel = ({ tenantId, kind, myRole, myId }: { tenantId: string; kind?:
     setBusy(true);
     try {
       if (editing) {
-        await updateStaff(tenantId, editing.id, { ...(editing.role !== 'owner' && { role: form.role }), weekly_hours: form.weekly_hours || null, teaches: form.teaches });
+        await updateStaff(tenantId, editing.id, { ...(editing.role !== 'owner' && editing.id !== myId && { role: form.role }), weekly_hours: form.weekly_hours || null, teaches: form.teaches });
         toast({ title: 'Cadastro atualizado' });
       } else {
         const r = await addStaff(tenantId, form);
@@ -170,7 +170,7 @@ const StaffPanel = ({ tenantId, kind, myRole, myId }: { tenantId: string; kind?:
                   <Button size="icon" variant="ghost" title="Editar" onClick={() => startEdit(m)}><Pencil className="h-4 w-4" /></Button>
                   {m.role !== 'owner' && m.id !== myId && (
                     <>
-                      <Button size="icon" variant="ghost" title="Nova senha provisória" onClick={() => reset(m)}><KeyRound className="h-4 w-4" /></Button>
+                      {m.can_reset_password && <Button size="icon" variant="ghost" title="Nova senha provisória" onClick={() => reset(m)}><KeyRound className="h-4 w-4" /></Button>}
                       <Button size="icon" variant="ghost" title="Remover" onClick={() => remove(m)}><Trash2 className="h-4 w-4" /></Button>
                     </>
                   )}
@@ -194,7 +194,7 @@ const StaffPanel = ({ tenantId, kind, myRole, myId }: { tenantId: string; kind?:
                 <div className="space-y-2"><Label htmlFor="st-email">E-mail</Label><Input id="st-email" type="email" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} /></div>
               </>
             )}
-            {editing?.role !== 'owner' && (
+            {editing?.role !== 'owner' && editing?.id !== myId && (
               <div className="space-y-2">
                 <Label>Cargo</Label>
                 <Select value={form.role} onValueChange={v => setForm(f => ({ ...f, role: v as StaffRole, teaches: v === 'member' ? true : f.teaches }))}>
@@ -410,7 +410,7 @@ const InstitutionPage = () => {
   const tab = TABS.some(t => t.value === params.get('aba')) ? params.get('aba')! : 'painel';
   if (!tenant) return null;
   if (!canViewOverview(tenant.role)) {
-    return <TeacherLayout title="Instituição"><EmptyState icon={Building2} title="Acesso da gestão" description="O painel da instituição é para a direção, coordenação e gestão. Sua agenda fica em Minha agenda." /></TeacherLayout>;
+    return <TeacherLayout title="Instituição"><EmptyState icon={Building2} title="Acesso da gestão" description="O painel da instituição é para a direção, coordenação e gestão. Suas aulas ficam em Meu quadro." /></TeacherLayout>;
   }
   return (
     <TeacherLayout title={tenant.name} subtitle={<span>{KIND_LABEL[tenant.kind as keyof typeof KIND_LABEL] || 'Instituição'} · você é {ROLE_LABEL[tenant.role as StaffRole] || tenant.role}</span>}>
@@ -430,7 +430,7 @@ const InstitutionPage = () => {
 
 export default InstitutionPage;
 
-/** Agenda semanal do professor logado (aulas do quadro de horários). */
+/** Quadro semanal do professor logado (aulas do quadro de horários). */
 export const AgendaPage = () => {
   const { tenant, user } = useAuth();
   const [slots, setSlots] = useState<ScheduleSlot[] | null>(null);
@@ -438,7 +438,7 @@ export const AgendaPage = () => {
   const total = (slots || []).reduce((s, x) => s + (toMin(x.ends_at) - toMin(x.starts_at)) / 60, 0);
   const contracted = tenant?.weekly_hours ? Number(tenant.weekly_hours) : null;
   return (
-    <TeacherLayout title="Minha agenda" subtitle={`${formatHours(total)} de aula por semana${contracted ? ` · carga contratada ${formatHours(contracted)}` : ''}`}>
+    <TeacherLayout title="Meu quadro de horários" subtitle={`${formatHours(total)} de aula por semana${contracted ? ` · carga contratada ${formatHours(contracted)}` : ''}`}>
       {!slots ? <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
         : slots.length === 0 ? <EmptyState icon={CalendarClock} title="Nenhuma aula no quadro" description="Quando a coordenação montar o quadro de horários, suas aulas aparecem aqui." />
         : <WeekGrid slots={slots} />}

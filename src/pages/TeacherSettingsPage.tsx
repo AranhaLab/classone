@@ -72,23 +72,23 @@ const TeacherSettingsPage = () => {
           </form>
         </Card>
 
+        {canEditInstitution && tenant?.kind !== 'independente' && (
         <Card icon={Building2} title="Instituição">
           <form onSubmit={saveInst} className="space-y-3">
             <div className="space-y-1.5">
               <Label htmlFor="i-name">Nome da instituição</Label>
-              <Input id="i-name" value={instName} disabled={!canEditInstitution} onChange={e => setInstName(e.target.value)} placeholder="Ex.: Faculdade de Tecnologia" className="bg-background" />
+              <Input id="i-name" value={instName} onChange={e => setInstName(e.target.value)} placeholder="Ex.: Faculdade de Tecnologia" className="bg-background" />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="i-kind">Tipo</Label>
-              <select id="i-kind" value={kind} disabled={!canEditInstitution} onChange={e => setKind(e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground">
+              <select id="i-kind" value={kind} onChange={e => setKind(e.target.value)} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground">
                 {Object.entries(INSTITUTION_KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </div>
-            {canEditInstitution
-              ? <Button type="submit" disabled={!instName.trim()}>Salvar instituição</Button>
-              : <p className="text-xs text-muted-foreground">Só o responsável pela instituição pode alterar estes dados.</p>}
+            <Button type="submit" disabled={!instName.trim()}>Salvar instituição</Button>
           </form>
         </Card>
+        )}
 
         <Card icon={FileText} title="Termos e privacidade">
           <p className="mb-3 text-sm text-muted-foreground">Documentos que alunos e professores aceitam ao usar a plataforma (LGPD).</p>

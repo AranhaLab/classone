@@ -15,6 +15,8 @@ export interface ClassRoom {
   period_count?: number | null;
   /** Professor responsável (a gestão pode trocar). */
   teacher_id?: string | null;
+  /** Nome do responsável (vem na lista de turmas). */
+  teacher_name?: string | null;
   /** Curso (superior) ou série/ano (escola). */
   segment?: string | null;
   shift?: 'manha' | 'tarde' | 'noite' | 'integral' | null;

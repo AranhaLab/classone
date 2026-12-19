@@ -47,7 +47,7 @@ const ClassEditDialog = ({ classRoom, onClose, onSaved, onDeleted }: Props) => {
   const save = (e: FormEvent) => {
     e.preventDefault();
     run('save', async () => {
-      const patch = { name: form.name.trim(), subject: form.subject.trim() || null, school_year: Number(form.school_year) || classRoom.school_year, period_kind: pk.kind, period_count: pk.kind ? pk.count : null, segment: org.segment.trim() || null, shift: org.shift, teacher_id: org.teacher_id ?? classRoom.teacher_id ?? null };
+      const patch = { name: form.name.trim(), subject: form.subject.trim() || null, school_year: Number(form.school_year) || classRoom.school_year, period_kind: pk.kind, period_count: pk.kind ? pk.count : null, segment: org.segment.trim() || null, shift: org.shift, teacher_id: org.teacher_id };
       await updateClass(classRoom.id, patch as any);
       onSaved({ ...classRoom, ...patch } as ClassRoom);
       toast({ title: 'Turma atualizada' });

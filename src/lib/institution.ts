@@ -91,6 +91,8 @@ export interface StaffMember {
   teaches: boolean;
   scheduled_hours: number;
   classes: number;
+  /** Só contas criadas por esta instituição (contas vinculadas são da própria pessoa). */
+  can_reset_password: boolean;
 }
 
 export interface ScheduleSlot {
@@ -150,6 +152,9 @@ export const INSTITUTION_ERRORS: Record<string, string> = {
   terms_required: 'É preciso aceitar os Termos e a Política de Privacidade.',
   institution_required: 'Informe o nome da instituição.',
   name_required: 'Informe o nome completo.',
+  account_not_ours: 'Essa conta é da própria pessoa; só ela pode trocar a senha.',
+  own_role: 'Você não pode mudar o próprio cargo.',
+  invalid_teacher: 'Esse professor não faz parte da instituição.',
   cannot_remove: 'Não é possível remover essa pessoa.',
   not_allowed: 'Seu cargo não permite essa ação.',
   owner_role_fixed: 'O cargo do super admin não pode ser alterado.',
