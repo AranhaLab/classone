@@ -12,7 +12,9 @@ import ClassQrDialog from '@/components/ClassQrDialog';
 import EmptyState from '@/components/EmptyState';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/hooks/use-toast';
+import { isInstitutionView, termsFor } from '@/lib/institution';
 import { hasPeriods, periodList, periodName } from '@/lib/periods';
 import { ClassRoom, fetchClass, fetchClassStudents, friendlyError } from '@/lib/classService';
 
@@ -35,6 +37,7 @@ const ClassDetailPage = () => {
   const [qrOpen, setQrOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const navigate = useNavigate();
+  const { tenant } = useAuth();
 
   const periodParam = Number(params.get('periodo')) || null;
   const tab = TABS.some(t => t.value === params.get('aba')) ? params.get('aba')! : 'atividades';
@@ -55,12 +58,16 @@ const ClassDetailPage = () => {
   }
   const period = hasPeriods(classRoom) && periodParam && periodParam <= classRoom.period_count! ? periodParam : null;
 
+  const back = isInstitutionView(tenant)
+    ? { to: `/cursos/${classRoom.course_id ?? 'sem-curso'}`, label: classRoom.segment || termsFor(tenant?.kind).noSegment }
+    : { to: '/turmas', label: 'Turmas' };
+
   return (
     <TeacherLayout
       title={classRoom.name}
       subtitle={
         <span className="flex flex-wrap items-center gap-x-2">
-          <Link to="/turmas" className="inline-flex items-center gap-1 hover:text-primary"><ArrowLeft className="w-3.5 h-3.5" /> Turmas</Link>
+          <Link to={back.to} className="inline-flex items-center gap-1 hover:text-primary"><ArrowLeft className="w-3.5 h-3.5" /> {back.label}</Link>
           <span>·</span>
           <span>{classRoom.subject || 'Sem disciplina'} · {classRoom.school_year}</span>
           {studentCount !== undefined && <><span>·</span><span>{studentCount} aluno{studentCount === 1 ? '' : 's'}</span></>}
@@ -114,8 +121,8 @@ const ClassDetailPage = () => {
         <ClassEditDialog
           classRoom={classRoom}
           onClose={() => setEditOpen(false)}
-          onSaved={setClassRoom}
-          onDeleted={() => navigate('/turmas', { replace: true })}
+          onSaved={c => { setClassRoom(c); fetchClass(classId).then(setClassRoom).catch(() => {}); }}
+          onDeleted={() => navigate(back.to, { replace: true })}
         />
       )}
     </TeacherLayout>

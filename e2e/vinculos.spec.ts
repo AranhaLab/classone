@@ -41,11 +41,13 @@ test('cada perfil vê só o que pode', async ({ browser }) => {
   const prof = await openAs(browser, 'professor', '/turmas');
   await expect(prof.getByText('Banco de Dados (demo)').first()).toBeVisible();
   await expect(prof.getByText('Sociologia (demo)')).toHaveCount(0);
-  const dono = await openAs(browser, 'dono', '/turmas');
-  await expect(dono.getByText('Sociologia (demo)').first()).toBeVisible();
-  await expect(dono.getByText('9º ano A (demo)')).toHaveCount(0);
+  const dono = await openAs(browser, 'dono', '/instituicao');
+  await dono.getByRole('button', { name: 'Expandir tudo' }).click();
+  await expect(dono.getByText(/Sociologia \(demo\)/).first()).toBeVisible();
+  await expect(dono.getByText(/9º ano A \(demo\)/)).toHaveCount(0);
   const ped = await openAs(browser, 'pedagogo', '/instituicao');
-  await expect(ped.getByText('9º ano A (demo)').first()).toBeVisible();
+  await ped.getByRole('button', { name: 'Expandir tudo' }).click();
+  await expect(ped.getByText(/9º ano A \(demo\)/).first()).toBeVisible();
   const aluno = await openAs(browser, 'aluno2', '/turmas');
   await expect(aluno).toHaveURL(/\/aluno$/);
 });
@@ -65,7 +67,8 @@ test('instituição tira a professora: ela perde a turma de lá na hora e manté
   await expect(dono.getByText('Fernanda Avulsa Lopes')).toHaveCount(0);
   expect(await classes()).toEqual(['Mentoria particular (demo)']);
   // A turma continua com a instituição.
-  await dono.goto('/turmas');
+  await dono.goto('/cursos');
+  await dono.getByRole('region', { name: 'Presencial' }).getByRole('link', { name: /Análise e Desenvolvimento/ }).click();
   await expect(dono.getByText('Engenharia de Software (demo)').first()).toBeVisible();
 });
 

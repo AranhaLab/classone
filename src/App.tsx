@@ -26,6 +26,7 @@ import StudentActivityPage from "./pages/StudentActivityPage";
 import StudentExamPage from "./pages/StudentExamPage";
 import ActivityPrintPage from "./pages/ActivityPrintPage";
 import { StudentLaboratoryPage, TeacherLaboratoryPage } from "./pages/LaboratoryPage";
+import CoursesPage, { CourseDetailPage } from "./pages/CoursesPage";
 import NotFound from "./pages/NotFound";
 import LegalPage from "./pages/LegalPage";
 import TermsGate from "@/components/TermsGate";
@@ -80,6 +81,8 @@ const App = () => (
               <Route path="/laboratorio" element={teacher(<TeacherLaboratoryPage />)} />
               <Route path="/turmas/:classId/atividades/:activityId/imprimir" element={teacher(<ActivityPrintPage />)} />
               <Route path="/" element={<Navigate to="/turmas" replace />} />
+              <Route path="/cursos" element={teacher(<CoursesPage />)} />
+              <Route path="/cursos/:courseId" element={teacher(<CourseDetailPage />)} />
               <Route path="/turmas" element={teacher(<ClassesPage />)} />
               <Route path="/turmas/:classId" element={teacher(<ClassDetailPage />)} />
               <Route path="/turmas/:classId/atividades/:activityId" element={teacher(<ActivityEditorPage />)} />

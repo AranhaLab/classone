@@ -119,22 +119,34 @@ try {
     }
     await db.query(`INSERT INTO staff_invites (tenant_id, user_id, role, weekly_hours, teaches, created_by) VALUES ($1, $2, 'member', 8, true, $3)`, [FAC, uid(22), uid(1)]);
 
+    const mkCourse = async (tenant: string, name: string, modality: string, level: string, area: string | null) =>
+      (await one('INSERT INTO courses (tenant_id, name, modality, level, area) VALUES ($1, $2, $3, $4, $5) RETURNING id', [tenant, name, modality, level, area])).id as string;
+    const ads = await mkCourse(FAC, 'Análise e Desenvolvimento de Sistemas', 'presencial', 'tecnologo', 'tecnologia');
+    const adsEad = await mkCourse(FAC, 'Análise e Desenvolvimento de Sistemas', 'ead', 'tecnologo', 'tecnologia');
+    const law = await mkCourse(FAC, 'Direito', 'presencial', 'bacharelado', 'direito');
+    const g9 = await mkCourse(COL, '9º ano', 'presencial', 'fundamental2', null);
+    const h1 = await mkCourse(COL, '1º ano', 'presencial', 'medio', null);
+    await mkCourse(COL, '2º ano', 'presencial', 'medio', null);
+    await mkCourse(COL, '3º ano', 'presencial', 'medio', null);
+
     const year = new Date().getFullYear();
-    const mkClass = async (tenant: string, name: string, subject: string, teacher: number | null, area: string, segment: string | null, shift: string | null, students: number[], by: number, periods = false) => {
-      const id = (await one(`INSERT INTO classes (tenant_id, name, subject, school_year, teacher_id, created_by, area, segment, shift, period_kind, period_count) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
-        [tenant, name, subject, year, teacher && uid(teacher), uid(by), area, segment, shift, periods ? 'bimestre' : null, periods ? 2 : null])).id as string;
+    const mkClass = async (tenant: string, name: string, subject: string, teacher: number | null, area: string, course: [string, string] | null, shift: string | null, students: number[], by: number, periods = false) => {
+      const id = (await one(`INSERT INTO classes (tenant_id, name, subject, school_year, teacher_id, created_by, area, course_id, category, shift, period_kind, period_count) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
+        [tenant, name, subject, year, teacher && uid(teacher), uid(by), area, course?.[0] ?? null, course?.[1] ?? null, shift, periods ? 'bimestre' : null, periods ? 2 : null])).id as string;
       for (const s of students) {
         const st = STUDENTS.find(x => x[0] === s)!;
         await db.query('INSERT INTO class_students (class_id, user_id, display_name, ra) VALUES ($1, $2, $3, $4)', [id, uid(s), st[2], st[1]]);
       }
       return { id, tenant };
     };
-    const bd = await mkClass(FAC, 'Banco de Dados (demo)', 'Banco de Dados', 7, 'tecnologia', 'Análise e Desenvolvimento de Sistemas', 'noite', [101, 102, 103, 104, 105], 1, true);
-    const prog = await mkClass(FAC, 'Programação (demo)', 'Lógica de Programação', 7, 'tecnologia', 'Análise e Desenvolvimento de Sistemas', 'noite', [101, 102, 103], 1);
-    const soc = await mkClass(FAC, 'Sociologia (demo)', 'Sociologia', 8, 'humanas', 'Direito', 'manha', [104, 105], 1);
-    const eng = await mkClass(FAC, 'Engenharia de Software (demo)', 'Engenharia de Software', 23, 'tecnologia', 'Análise e Desenvolvimento de Sistemas', 'noite', [101, 104], 1);
-    await mkClass(FAC, 'Ética sem professor (demo)', 'Ética', null, 'humanas', 'Direito', 'manha', [], 1);
-    const mat = await mkClass(COL, '9º ano A (demo)', 'Matemática', 14, 'exatas', '9º ano', 'manha', [101, 107, 108], 11);
+    const bd = await mkClass(FAC, 'Banco de Dados (demo)', 'Banco de Dados', 7, 'tecnologia', [ads, 'obrigatoria'], 'noite', [101, 102, 103, 104, 105], 1, true);
+    const prog = await mkClass(FAC, 'Programação (demo)', 'Lógica de Programação', 7, 'tecnologia', [ads, 'obrigatoria'], 'noite', [101, 102, 103], 1);
+    const soc = await mkClass(FAC, 'Sociologia (demo)', 'Sociologia', 8, 'humanas', [law, 'obrigatoria'], 'manha', [104, 105], 1);
+    const eng = await mkClass(FAC, 'Engenharia de Software (demo)', 'Engenharia de Software', 23, 'tecnologia', [ads, 'optativa'], 'noite', [101, 104], 1);
+    await mkClass(FAC, 'Ética sem professor (demo)', 'Ética', null, 'humanas', [law, 'optativa'], 'manha', [], 1);
+    const mat = await mkClass(COL, '9º ano A (demo)', 'Matemática', 14, 'exatas', [g9, 'obrigatoria'], 'manha', [101, 107, 108], 11);
+    await mkClass(COL, '1º ano A (demo)', 'Física', 14, 'exatas', [h1, 'obrigatoria'], 'manha', [107, 108], 11);
+    await mkClass(FAC, 'Redes EAD (demo)', 'Redes de Computadores', 7, 'tecnologia', [adsEad, 'obrigatoria'], null, [104], 1);
     const av = await mkClass(AV1, 'Python para iniciantes (demo)', 'Python', 21, 'tecnologia', null, null, [105, 107], 21);
     await mkClass(AV3, 'Mentoria particular (demo)', 'Carreira', 23, 'outra', null, null, [104], 23);
 

@@ -33,6 +33,8 @@ export const AUDIT_LABELS: Record<string, string> = {
   student_moved: 'Trocou o aluno de turma',
   student_unenrolled: 'Tirou o aluno de uma turma',
   class_deleted: 'Excluiu a turma',
+  course_created: 'Cadastrou o curso ou a série',
+  course_deleted: 'Excluiu o curso ou a série',
 };
 
 export const auditLabel = (action: string) => AUDIT_LABELS[action] ?? action;

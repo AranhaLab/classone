@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import ClassOneLogo, { ClassOneMark } from '@/components/ClassOneLogo';
+import { isInstitutionView } from '@/lib/institution';
 import { useAuth } from '@/context/AuthContext';
 
 const highlights = [
@@ -29,7 +30,7 @@ const LoginPage = () => {
   useEffect(() => {
     if (!session || loading) return;
     if (role === 'student') navigate(from?.startsWith('/aluno') ? from : '/aluno', { replace: true });
-    else if (tenant) navigate(from && !from.startsWith('/aluno') ? from : '/turmas', { replace: true });
+    else if (tenant) navigate(from && !from.startsWith('/aluno') ? from : isInstitutionView(tenant) ? '/instituicao' : '/turmas', { replace: true });
   }, [session, tenant, role, loading, from, navigate]);
 
   const handleSubmit = async (e: FormEvent) => {

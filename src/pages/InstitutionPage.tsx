@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { BarChart3, Building2, CalendarClock, Copy, KeyRound, Loader2, Pencil, Plus, Trash2, Users, Search } from 'lucide-react';
 import TeacherLayout from '@/components/TeacherLayout';
 import EmptyState from '@/components/EmptyState';
-import AnimatedNumber from '@/components/AnimatedNumber';
+import OverviewPanel from '@/components/OverviewPanel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -14,82 +14,13 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { ClassRoom, fetchClasses } from '@/lib/classService';
-import { formatGrade, gradeTone } from '@/lib/grades';
 import {
-  KIND_LABEL, Overview, ROLE_HELP, ROLE_LABEL, SHIFT_LABEL, ScheduleSlot, StaffMember, StaffRole, WEEKDAYS, WEEKDAY_SHORT,
-  addStaff, canManageStaff, canViewOverview, deleteSlot, fetchOverview, fetchPlatformTenants, fetchSchedule, fetchStaff,
+  KIND_LABEL, ROLE_HELP, ROLE_LABEL, ScheduleSlot, StaffMember, StaffRole, WEEKDAYS, WEEKDAY_SHORT,
+  addStaff, canManageStaff, canViewOverview, deleteSlot, fetchPlatformTenants, fetchSchedule, fetchStaff,
   formatHours, institutionError, removeStaff, resetStaffPassword, rolesFor, saveSlot, updateStaff, SentInvite, cancelInvite, fetchInvites } from '@/lib/institution';
 import TeacherSearchDialog from '@/components/TeacherSearchDialog';
 
-const pct = (v: number | null | undefined) => (v === null || v === undefined ? null : Math.round(v * 100));
-const attTone = (v: number | null) => (v === null ? '' : v >= 75 ? 'text-success' : v >= 60 ? 'text-primary' : 'text-destructive');
 const hhmm = (t: string) => String(t).slice(0, 5);
-
-// ================= Painel =================
-
-const OverviewPanel = ({ tenantId }: { tenantId: string }) => {
-  const [data, setData] = useState<Overview | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => { fetchOverview(tenantId).then(setData).catch(err => setError(institutionError(err, 'Painel indisponível.'))); }, [tenantId]);
-  if (error) return <EmptyState icon={BarChart3} title="Painel indisponível" description={error} />;
-  if (!data) return <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>;
-  const t = data.totals;
-  const att = pct(t.attendance);
-  const stats = [
-    { label: 'Professores', node: <AnimatedNumber value={t.teachers} /> },
-    { label: 'Turmas ativas', node: <AnimatedNumber value={t.classes} /> },
-    { label: 'Alunos', node: <AnimatedNumber value={t.students} /> },
-    { label: 'Atividades lançadas', node: <AnimatedNumber value={t.activities} /> },
-    { label: 'Média geral', node: <AnimatedNumber value={t.grade_avg} format={formatGrade} />, tone: gradeTone(t.grade_avg) },
-    { label: 'Frequência', node: <AnimatedNumber value={att} format={n => `${Math.round(n)}%`} />, tone: attTone(att) },
-    { label: 'Aulas no quadro / semana', node: <AnimatedNumber value={t.scheduled_hours} format={formatHours} /> },
-  ];
-  return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-        {stats.map(s => (
-          <div key={s.label} className="rounded-xl bg-card p-4">
-            <p className={`font-display text-2xl font-bold ${s.tone || ''}`}>{s.node}</p>
-            <p className="text-[11px] text-muted-foreground">{s.label}</p>
-          </div>
-        ))}
-      </div>
-      <div className="overflow-x-auto rounded-xl border border-border bg-card">
-        <table className="w-full min-w-[720px] text-sm">
-          <thead className="text-left text-xs text-muted-foreground">
-            <tr className="border-b border-border">
-              <th className="p-3">Turma</th><th className="p-3">Professor</th><th className="p-3 text-center">Alunos</th>
-              <th className="p-3 text-center">Atividades</th><th className="p-3 text-center">Média</th><th className="p-3 text-center">Frequência</th>
-              <th className="p-3 text-center">Chamadas</th><th className="p-3 text-center">Aulas/semana</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.classes.length === 0 && <tr><td colSpan={8} className="p-6 text-center text-muted-foreground">Nenhuma turma ativa ainda.</td></tr>}
-            {data.classes.map(c => {
-              const a = pct(c.attendance);
-              return (
-                <tr key={c.id} className="border-b border-border/60 last:border-0">
-                  <td className="p-3">
-                    <a href={`/turmas/${c.id}`} className="font-semibold hover:text-primary">{c.name}</a>
-                    <p className="text-[11px] text-muted-foreground">{[c.subject, c.segment, c.shift && SHIFT_LABEL[c.shift]].filter(Boolean).join(' · ') || '—'}</p>
-                  </td>
-                  <td className="p-3">{c.teacher_name || <span className="text-muted-foreground">Sem professor</span>}</td>
-                  <td className="p-3 text-center">{c.students}</td>
-                  <td className="p-3 text-center">{c.activities}</td>
-                  <td className={`p-3 text-center font-semibold ${gradeTone(c.grade_avg)}`}>{formatGrade(c.grade_avg)}</td>
-                  <td className={`p-3 text-center font-semibold ${attTone(a)}`}>{a === null ? '—' : `${a}%`}</td>
-                  <td className="p-3 text-center">{c.lessons}</td>
-                  <td className="p-3 text-center">{formatHours(c.weekly_hours)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <p className="text-xs text-muted-foreground">Média em escala 0–10 das entregas; frequência = presenças ÷ chamadas (faltas justificadas não contam).</p>
-    </div>
-  );
-};
 
 // ================= Equipe =================
 
@@ -437,7 +368,7 @@ const InstitutionPage = () => {
             <TabsTrigger key={value} value={value} className="gap-2 px-4 py-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"><Icon className="h-4 w-4" /> {label}</TabsTrigger>
           ))}
         </TabsList>
-        <TabsContent value="painel"><OverviewPanel tenantId={tenant.id} /></TabsContent>
+        <TabsContent value="painel"><OverviewPanel tenantId={tenant.id} kind={tenant.kind} /></TabsContent>
         <TabsContent value="equipe"><StaffPanel tenantId={tenant.id} kind={tenant.kind} myRole={tenant.role} myId={user?.id} /></TabsContent>
         <TabsContent value="horarios"><SchedulePanel tenantId={tenant.id} myRole={tenant.role} /></TabsContent>
       </Tabs>

@@ -24,8 +24,11 @@ export const segmentOf = (kind?: string | null): Segment =>
 export const termsFor = (kind?: string | null) => {
   const seg = segmentOf(kind);
   return {
-    segment: seg === 'superior' ? 'Curso' : seg === 'basico' ? 'Série / ano' : 'Grupo',
-    segmentPlaceholder: seg === 'superior' ? 'Ex.: Sistemas de Informação' : seg === 'basico' ? 'Ex.: 7º ano' : 'Ex.: Turma A',
+    segment: seg === 'basico' ? 'Série' : 'Curso',
+    segments: seg === 'basico' ? 'Séries' : 'Cursos',
+    newSegment: seg === 'basico' ? 'Nova série' : 'Novo curso',
+    noSegment: seg === 'basico' ? 'Sem série' : 'Sem curso',
+    segmentPlaceholder: seg === 'superior' ? 'Ex.: Sistemas de Informação' : seg === 'basico' ? 'Ex.: 7º ano' : 'Ex.: Informática básica',
     subject: seg === 'basico' ? 'Componente / matéria' : 'Disciplina',
     student: seg === 'basico' ? 'Estudante' : 'Acadêmico',
   };
@@ -69,6 +72,39 @@ const MANAGE_STAFF: string[] = ['owner', 'admin', 'diretor', 'vice_diretor', 'co
 export const canManageStaff = (role?: string | null) => !!role && MANAGE_STAFF.includes(role);
 export const canViewOverview = (role?: string | null) => canManageStaff(role) || role === 'pedagogo';
 export const canEditInstitution = (role?: string | null) => role === 'owner' || role === 'admin';
+
+/** Quem enxerga a instituição de cima (cursos, equipe, horários), e não só as próprias turmas. */
+export const isInstitutionView = (t?: { role?: string; kind?: string } | null) => !!t && t.kind !== 'independente' && canViewOverview(t.role);
+
+export type Modality = 'presencial' | 'ead' | 'hibrido';
+export const MODALITY_LABEL: Record<Modality, string> = { presencial: 'Presencial', ead: 'EAD', hibrido: 'Híbrido' };
+export const LEVEL_LABEL: Record<string, string> = {
+  infantil: 'Educação infantil', fundamental1: 'Fundamental 1', fundamental2: 'Fundamental 2', medio: 'Ensino médio', tecnico: 'Técnico', livre: 'Curso livre',
+  bacharelado: 'Bacharelado', licenciatura: 'Licenciatura', tecnologo: 'Tecnólogo', pos: 'Pós-graduação',
+};
+export const levelsFor = (kind?: string | null) => {
+  const seg = segmentOf(kind);
+  return seg === 'basico' ? ['infantil', 'fundamental1', 'fundamental2', 'medio', 'tecnico'] : seg === 'superior' ? ['bacharelado', 'licenciatura', 'tecnologo', 'pos'] : ['livre', 'tecnico'];
+};
+export const CATEGORY_LABEL: Record<string, string> = {
+  obrigatoria: 'Obrigatória', optativa: 'Optativa', eletiva: 'Eletiva', estagio: 'Estágio', tcc: 'TCC', extensao: 'Extensão',
+};
+
+export interface Course { id: string; name: string; modality: Modality; level: string | null; area: string | null }
+export interface CourseSummary extends Course { classes: number; teachers: number; students: number; grade_avg: number | null; attendance: number | null }
+
+/** Superior: por modalidade (presencial, EAD). Escola: por etapa (fundamental, médio), com as séries em ordem. */
+export function groupCourses<T extends Course>(courses: T[], kind?: string | null): { label: string; items: T[] }[] {
+  const basic = segmentOf(kind) === 'basico';
+  const keys: (string | null)[] = basic ? [...levelsFor(kind), null] : ['presencial', 'ead', 'hibrido'];
+  const sorted = [...courses].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true }));
+  return keys
+    .map(k => ({
+      label: basic ? (k ? LEVEL_LABEL[k] : 'Etapa não informada') : MODALITY_LABEL[k as Modality],
+      items: sorted.filter(c => (basic ? (levelsFor(kind).includes(c.level ?? '') ? c.level : null) : c.modality) === k),
+    }))
+    .filter(g => g.items.length > 0);
+}
 
 /** Área do conhecimento da turma. Tecnologia libera questões de código e banco de dados. */
 export const AREA_LABEL: Record<string, string> = {
@@ -119,7 +155,8 @@ export interface ScheduleSlot {
 
 export interface Overview {
   totals: { teachers: number; staff: number; students: number; classes: number; activities: number; grade_avg: number | null; attendance: number | null; scheduled_hours: number };
-  classes: { id: string; name: string; subject: string | null; segment: string | null; shift: string | null; teacher_name: string | null; students: number; activities: number; grade_avg: number | null; attendance: number | null; lessons: number; weekly_hours: number }[];
+  courses: CourseSummary[];
+  classes: { id: string; name: string; subject: string | null; course_id: string | null; category: string | null; shift: string | null; teacher_name: string | null; students: number; activities: number; grade_avg: number | null; attendance: number | null; lessons: number; weekly_hours: number }[];
 }
 
 const q = (params: Record<string, string | undefined | null>) => {
@@ -136,6 +173,11 @@ export const updateStaff = (tenantId: string, userId: string, patch: Partial<{ r
 export const removeStaff = (tenantId: string, userId: string) => api.del(`/admin/staff/${userId}${q({ tenant_id: tenantId })}`);
 export const resetStaffPassword = (tenantId: string, userId: string) =>
   api.post<{ temp_password: string }>(`/admin/staff/${userId}/password`, { tenant_id: tenantId });
+
+export const fetchCourses = (tenantId: string) => api.get<Course[]>(`/courses${q({ tenant_id: tenantId })}`);
+export const saveCourse = (tenantId: string, id: string | null, input: Omit<Course, 'id'>) =>
+  id ? api.patch<Course>(`/courses/${id}`, { tenant_id: tenantId, ...input }) : api.post<Course>('/courses', { tenant_id: tenantId, ...input });
+export const deleteCourse = (tenantId: string, id: string) => api.del(`/courses/${id}${q({ tenant_id: tenantId })}`);
 
 export interface TeacherFound { id: string; full_name: string; email: string; invited: boolean }
 export interface SentInvite { id: string; full_name: string; role: StaffRole; created_at: string }
@@ -181,6 +223,8 @@ export const INSTITUTION_ERRORS: Record<string, string> = {
   invalid_teacher: 'Esse professor não faz parte da instituição.',
   cannot_remove: 'Não é possível remover essa pessoa.',
   not_allowed: 'Seu cargo não permite essa ação.',
+  course_exists: 'Já existe um cadastro com esse nome nessa modalidade.',
+  course_has_classes: 'Ainda há turmas aqui (veja também as arquivadas). Mova ou exclua as turmas antes.',
   owner_role_fixed: 'O cargo do super admin não pode ser alterado.',
 };
 export const institutionError = (err: unknown, fallback: string) =>

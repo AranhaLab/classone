@@ -18,8 +18,11 @@ export interface ClassRoom {
   teacher_id?: string | null;
   /** Nome do responsável (vem na lista de turmas). */
   teacher_name?: string | null;
-  /** Curso (superior) ou série/ano (escola). */
+  /** Curso (superior) ou série (escola); `segment` é o nome dele, mantido pelo banco. */
+  course_id?: string | null;
   segment?: string | null;
+  /** Obrigatória, optativa, estágio... (CATEGORY_LABEL). */
+  category?: string | null;
   shift?: 'manha' | 'tarde' | 'noite' | 'integral' | null;
   /** Área do conhecimento; 'tecnologia' libera questões de código. */
   area?: string | null;
@@ -136,11 +139,11 @@ export async function fetchClass(id: string): Promise<ClassRoom> {
   return api.get(`/classes/${id}`);
 }
 
-export async function createClass(input: { tenant_id: string; name: string; subject?: string; school_year: number; period_kind?: PeriodKind | null; period_count?: number | null; teacher_id?: string | null; segment?: string | null; shift?: ClassRoom['shift']; area?: string | null }): Promise<ClassRoom> {
+export async function createClass(input: { tenant_id: string; name: string; subject?: string; school_year: number; period_kind?: PeriodKind | null; period_count?: number | null; teacher_id?: string | null; course_id?: string | null; category?: string | null; shift?: ClassRoom['shift']; area?: string | null }): Promise<ClassRoom> {
   return api.post('/classes', input);
 }
 
-export async function updateClass(id: string, patch: Partial<Pick<ClassRoom, 'name' | 'subject' | 'school_year' | 'archived' | 'period_kind' | 'period_count' | 'teacher_id' | 'segment' | 'shift' | 'area'>>) {
+export async function updateClass(id: string, patch: Partial<Pick<ClassRoom, 'name' | 'subject' | 'school_year' | 'archived' | 'period_kind' | 'period_count' | 'teacher_id' | 'course_id' | 'category' | 'shift' | 'area'>>) {
   await api.patch(`/classes/${id}`, patch);
 }
 
@@ -320,6 +323,7 @@ export function friendlyError(err: any, fallback = 'Algo deu errado. Tente novam
   const msg: string = err?.message || '';
   if (msg.includes('ra_required')) return 'Informe seu RA.';
   if (msg.includes('ra_in_use') || err?.code === '23505') return 'Este RA já está na lista desta turma. Confira o número ou fale com o professor.';
+  if (msg.includes('invalid_course')) return 'Esse curso não existe mais. Escolha outro.';
   if (msg.includes('class_not_found')) return 'Turma não encontrada. Confira o código.';
   if (msg.includes('already_submitted')) return 'Você já entregou esta atividade.';
   if (msg.includes('activity_closed')) return 'Esta atividade já foi encerrada.';

@@ -183,10 +183,10 @@ api.post('/classes', async c => {
   const teacherId = manager && b.teacher_id !== undefined ? b.teacher_id || null : userId;
   if (teacherId && !(await memberRole(teacherId, b.tenant_id))) throw new HttpError(400, 'invalid_teacher');
   return c.json(await one(c,
-    `INSERT INTO classes (tenant_id, name, subject, school_year, created_by, period_kind, period_count, teacher_id, segment, shift, area)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
+    `INSERT INTO classes (tenant_id, name, subject, school_year, created_by, period_kind, period_count, teacher_id, course_id, category, shift, area)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
     [b.tenant_id, b.name, b.subject ?? null, b.school_year, userId, b.period_kind ?? null, b.period_count ?? null,
-      teacherId, b.segment ?? null, b.shift ?? null, b.area || null]));
+      teacherId, b.course_id || null, b.category || null, b.shift ?? null, b.area || null]));
 });
 
 api.patch('/classes/:id', async c => {
@@ -195,7 +195,7 @@ api.patch('/classes/:id', async c => {
   const cls = await one(c, 'SELECT id, tenant_id FROM classes WHERE id = $1', [c.req.param('id')]);
   if (!MANAGE_STAFF.includes((await memberRole(userId, cls.tenant_id)) ?? '')) delete b.teacher_id; // só a gestão troca o professor
   else if (b.teacher_id && !(await memberRole(b.teacher_id, cls.tenant_id))) throw new HttpError(400, 'invalid_teacher');
-  const s = setClause(b, ['name', 'subject', 'school_year', 'archived', 'period_kind', 'period_count', 'teacher_id', 'segment', 'shift', 'area'], 2);
+  const s = setClause(b, ['name', 'subject', 'school_year', 'archived', 'period_kind', 'period_count', 'teacher_id', 'course_id', 'category', 'shift', 'area'], 2);
   await one(c, `UPDATE classes SET ${s.sql} WHERE id = $1 RETURNING id`, [cls.id, ...s.values]);
   return c.json({ ok: true });
 });
@@ -1185,7 +1185,7 @@ api.get('/admin/overview', async c => {
          (SELECT COALESCE(sum(EXTRACT(EPOCH FROM (ends_at - starts_at)) / 3600), 0) FROM schedule_slots WHERE tenant_id = $1)::float AS scheduled_hours`,
       [tenantId])).rows[0];
     const classes = (await db.query(
-      `SELECT cl.id, cl.name, cl.subject, cl.segment, cl.shift, u.full_name AS teacher_name,
+      `SELECT cl.id, cl.name, cl.subject, cl.course_id, cl.category, cl.shift, u.full_name AS teacher_name,
          (SELECT count(*) FROM class_students cs WHERE cs.class_id = cl.id)::int AS students,
          (SELECT count(*) FROM activities a WHERE a.class_id = cl.id AND a.status <> 'draft')::int AS activities,
          (SELECT avg(s.score / NULLIF(s.max_score, 0) * 10) FROM activity_submissions s JOIN activities a ON a.id = s.activity_id WHERE a.class_id = cl.id AND NOT s.needs_review)::float AS grade_avg,
@@ -1195,8 +1195,78 @@ api.get('/admin/overview', async c => {
          (SELECT COALESCE(sum(EXTRACT(EPOCH FROM (ends_at - starts_at)) / 3600), 0) FROM schedule_slots s WHERE s.class_id = cl.id)::float AS weekly_hours
        FROM classes cl LEFT JOIN app.users u ON u.id = cl.teacher_id
        WHERE cl.tenant_id = $1 AND NOT cl.archived ORDER BY cl.name`, [tenantId])).rows;
-    return { totals, classes };
+    // Um aluno em duas disciplinas do curso conta uma vez; a média pesa cada entrega, não cada turma.
+    const courses = (await db.query(
+      `SELECT co.id, co.name, co.modality, co.level, co.area,
+         (SELECT count(*) FROM classes cl WHERE cl.course_id = co.id AND NOT cl.archived)::int AS classes,
+         (SELECT count(DISTINCT cl.teacher_id) FROM classes cl WHERE cl.course_id = co.id AND NOT cl.archived)::int AS teachers,
+         (SELECT count(DISTINCT cs.user_id) FROM class_students cs JOIN classes cl ON cl.id = cs.class_id WHERE cl.course_id = co.id AND NOT cl.archived)::int AS students,
+         (SELECT avg(s.score / NULLIF(s.max_score, 0) * 10) FROM activity_submissions s JOIN activities a ON a.id = s.activity_id JOIN classes cl ON cl.id = a.class_id
+            WHERE cl.course_id = co.id AND NOT cl.archived AND NOT s.needs_review)::float AS grade_avg,
+         (SELECT avg(CASE WHEN r.status = 'present' THEN 1.0 ELSE 0 END) FROM attendance_records r JOIN attendance_sessions se ON se.id = r.session_id JOIN classes cl ON cl.id = se.class_id
+            WHERE cl.course_id = co.id AND NOT cl.archived AND r.status <> 'excused')::float AS attendance
+       FROM courses co WHERE co.tenant_id = $1 ORDER BY co.name`, [tenantId])).rows;
+    return { totals, courses, classes };
   }));
+});
+
+// ----- Cursos (superior) ou séries (básico) -----
+
+const COURSE_FIELDS = ['name', 'modality', 'level', 'area'];
+const courseInput = (b: Record<string, any>) => ({
+  ...(b.name !== undefined && { name: String(b.name).trim().slice(0, 120) }),
+  ...(b.modality !== undefined && { modality: b.modality }),
+  ...(b.level !== undefined && { level: b.level || null }),
+  ...(b.area !== undefined && { area: b.area || null }),
+});
+async function courseError<T>(run: () => Promise<T>): Promise<T> {
+  try { return await run(); } catch (err) {
+    const code = (err as { code?: string }).code;
+    if (code === '23505') throw new HttpError(409, 'course_exists');
+    if (code === '23514') throw new HttpError(400, 'invalid_course');
+    throw err;
+  }
+}
+
+api.get('/courses', async c => {
+  requireUser(c);
+  return c.json(await rows(c, 'SELECT * FROM courses WHERE tenant_id = $1 ORDER BY name, modality', [c.req.query('tenant_id')]));
+});
+
+api.post('/courses', async c => {
+  const b = await body(c);
+  const { userId, tenantId } = await requireRole(c, b.tenant_id, MANAGE_STAFF);
+  const v = courseInput(b);
+  if (!v.name) throw new HttpError(400, 'name_required');
+  const course = await courseError(() => asOwner(db => db.query(
+    `INSERT INTO courses (tenant_id, name, modality, level, area) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+    [tenantId, v.name, v.modality ?? 'presencial', v.level ?? null, v.area ?? null]).then(r => r.rows[0])));
+  await audit(c, { actor: await getPerson(userId), tenant: tenantId, action: 'course_created', details: { course: course.name } });
+  return c.json(course);
+});
+
+api.patch('/courses/:id', async c => {
+  const b = await body(c);
+  const { tenantId } = await requireRole(c, b.tenant_id, MANAGE_STAFF);
+  const v = courseInput(b);
+  if (v.name === '') throw new HttpError(400, 'name_required');
+  const s = setClause(v, COURSE_FIELDS, 3);
+  const course = await courseError(() => asOwner(db => db.query(`UPDATE courses SET ${s.sql} WHERE id = $1 AND tenant_id = $2 RETURNING *`, [c.req.param('id'), tenantId, ...s.values]).then(r => r.rows[0])));
+  if (!course) throw new HttpError(404, 'not_found');
+  return c.json(course);
+});
+
+/** Só exclui curso vazio: as turmas (e notas) nunca somem junto. */
+api.delete('/courses/:id', async c => {
+  const { userId, tenantId } = await requireRole(c, c.req.query('tenant_id'), MANAGE_STAFF);
+  const id = c.req.param('id');
+  const gone = await asOwner(async db => {
+    if ((await db.query('SELECT 1 FROM classes WHERE course_id = $1 AND tenant_id = $2 LIMIT 1', [id, tenantId])).rowCount) throw new HttpError(409, 'course_has_classes');
+    return (await db.query('DELETE FROM courses WHERE id = $1 AND tenant_id = $2 RETURNING name', [id, tenantId])).rows[0];
+  });
+  if (!gone) throw new HttpError(404, 'not_found');
+  await audit(c, { actor: await getPerson(userId), tenant: tenantId, action: 'course_deleted', details: { course: gone.name } });
+  return c.json({ ok: true });
 });
 
 // ----- Gestor da plataforma -----

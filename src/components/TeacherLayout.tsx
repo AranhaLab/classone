@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useState } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
-import { ArrowLeftRight, Building2, CalendarClock, Globe, ChevronRight, ChevronsLeft, ClipboardList, Ellipsis, FlaskConical, GraduationCap, LogOut, QrCode, Settings, Trophy, UserCog, Users } from 'lucide-react';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { ArrowLeftRight, Building2, CalendarClock, Globe, ChevronRight, ChevronsLeft, ClipboardList, Ellipsis, FlaskConical, GraduationCap, Library, LogOut, QrCode, Settings, Trophy, UserCog, Users } from 'lucide-react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import QrFullscreen from '@/components/QrFullscreen';
 import { studentAccessUrl } from '@/lib/studentAuth';
@@ -9,7 +9,7 @@ import ClassOneLogo, { ClassOneMark } from '@/components/ClassOneLogo';
 import { useAuth } from '@/context/AuthContext';
 import InviteBanner from '@/components/InviteBanner';
 import { cn } from '@/lib/utils';
-import { ROLE_LABEL, StaffRole, canViewOverview } from '@/lib/institution';
+import { ROLE_LABEL, StaffRole, isInstitutionView, termsFor } from '@/lib/institution';
 
 // `mobile: false`: no celular fica no botão "Mais" da barra inferior.
 type NavItem = { to: string; label: string; short?: string; icon: typeof Users; mobile: boolean };
@@ -42,9 +42,12 @@ const TeacherLayout = ({ title, subtitle, actions, children }: Props) => {
   const firstName = (user?.full_name || '').split(' ')[0];
   const [moreOpen, setMoreOpen] = useState(false);
   // Menu conforme o cargo: gestão vê Instituição; quem está numa instituição vê a agenda; gestor da plataforma vê Plataforma.
+  // Para a gestão, "Turmas" vira "Cursos" (ou "Séries"): as turmas ficam dentro.
+  const institution = isInstitutionView(tenant);
+  const { pathname } = useLocation();
+  const inClasses = institution && pathname.startsWith('/turmas/');
   const nav = [
-    ...(canViewOverview(tenant?.role) && tenant?.kind !== 'independente' ? [INSTITUTION_NAV] : []),
-    ...NAV,
+    ...(institution ? [INSTITUTION_NAV, { ...NAV[0], to: '/cursos', label: termsFor(tenant?.kind).segments, icon: Library }, ...NAV.slice(1)] : NAV),
     ...(tenant && tenant.kind !== 'independente' ? [AGENDA_NAV] : []),
     ...(user?.platform_admin ? [PLATFORM_NAV] : []),
   ];
@@ -83,7 +86,7 @@ const TeacherLayout = ({ title, subtitle, actions, children }: Props) => {
         </div>
         <nav className={cn('flex flex-col gap-1 py-5', mini && 'self-stretch pl-0')} aria-label="Principal">
           {nav.map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} title={mini ? label : undefined} className={args => cn(linkClass(args), mini && 'justify-center pl-0 pr-3')}>
+            <NavLink key={to} to={to} title={mini ? label : undefined} className={args => cn(linkClass({ isActive: args.isActive || (inClasses && to === '/cursos') }), mini && 'justify-center pl-0 pr-3')}>
               <Icon className="w-5 h-5 shrink-0" /> {!mini && label}
             </NavLink>
           ))}
@@ -134,7 +137,7 @@ const TeacherLayout = ({ title, subtitle, actions, children }: Props) => {
       <nav aria-label="Principal" className="lg:hidden fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 rounded-[1.75rem] border border-white/10 bg-[#313841] p-1.5 shadow-[0_12px_32px_-12px_rgb(0_0_0/0.55)]">
         <div className="mx-auto flex max-w-md gap-1">
           {nav.filter(n => n.mobile).map(({ to, label, icon: Icon, ...n }) => (
-            <NavLink key={to} to={to} className={({ isActive }) => cn(bottomItem, isActive && '!bg-primary !text-[#313841]')}>
+            <NavLink key={to} to={to} className={({ isActive }) => cn(bottomItem, (isActive || (inClasses && to === '/cursos')) && '!bg-primary !text-[#313841]')}>
               <Icon className="h-5 w-5" /> {n.short ?? label}
             </NavLink>
           ))}

@@ -116,7 +116,8 @@ Dockerfile                   build do front + imagem Node com API e front
 |---|---|---|
 | `/login` | professor e gestão | Login por e-mail e senha. Mostra seletor de instituição se houver várias. Links "Criar conta" (`/cadastro`) e "Sou aluno". |
 | `/cadastro`, `/cadastro/instituicao`, `/cadastro/professor`, `/cadastro/aluno` | público | Escolha do tipo de conta e os três cadastros. |
-| `/instituicao?aba=painel\|equipe\|horarios` | gestão | Painel geral (totais, média, frequência, aulas por turma), equipe (cargo, carga horária × horas no quadro, senha provisória) e quadro de horários semanal (conflito de professor, turma e sala). |
+| `/instituicao?aba=painel\|equipe\|horarios` | gestão | Painel geral (totais e curso ou série → disciplinas, com média, frequência e aulas), equipe (cargo, carga horária × horas no quadro, senha provisória) e quadro de horários semanal (conflito de professor, turma e sala). |
+| `/cursos`, `/cursos/:id` | gestão | Cursos por modalidade, ou séries por etapa (o menu diz "Séries"); dentro, as turmas por categoria. `sem-curso` lista as turmas soltas. |
 | `/agenda` ("Meu quadro") | professor em instituição | Aulas da semana dele no quadro e carga contratada. |
 | `/laboratorio`, `/aluno/laboratorio` | professor, aluno | Laboratório livre, sem nota. |
 | `/aluno/prova/:id` | aluno | Modo prova em tela cheia. |
@@ -127,7 +128,7 @@ Dockerfile                   build do front + imagem Node com API e front
 | `/aluno` | aluno | Perfil, pendências, notas, ranking, conquistas, frequência e banner de instalação. |
 | `/aluno/atividades/:id` | aluno | Responder ou ver a correção de uma atividade. |
 | `/` | professor | Redireciona para `/turmas`. |
-| `/turmas` | professor | Lista de turmas. |
+| `/turmas` | professor | Lista de turmas. A gestão vai para `/cursos`. |
 | `/turmas/:classId?aba=` | professor | Abas `atividades`, `gamificacao`, `notas`, `chamada` e `alunos`. |
 | `/turmas/:classId/atividades/:id` | professor | Editor de atividade (`nova` = criar). |
 | `/gamificacao`, `/atividades`, `/notas` | professor | Visões de todas as turmas. |
@@ -172,6 +173,7 @@ As migrações ficam em `server/db/migrations` e a API aplica as pendentes ao su
 18. `0018_acesso_por_cargo.sql`: acesso por cargo no RLS (`is_tenant_manager`, `teaches_class`, `user_manages_class`, `class_role_in`; `is_class_teacher` e derivadas passam a exigir vínculo com a turma), `quizzes.created_by`, `class_students.self_joined`, `tenant_members.account_created`; auditoria da instituição só para a gestão.
 
 19. `0019_vinculos_lab_prova.sql`: `staff_invites`, `app.users.discoverable`; `classes.area`, `tenants.logo`; `activity_questions.kind/lab`, `activity_submissions.review/needs_review`; `activities.exam/exam_config`, `exam_attempts` e as funções `exam_start`, `exam_ping`, `exam_control`, `grade_submission`.
+20. `0020_cursos.sql`: tabela `courses` (modalidade, nível, área; leitura por membros, escrita só pela API), `classes.course_id/category`; triggers conferem a instituição e copiam o nome do curso para `classes.segment` (não escreva em `segment`).
 
 Migração nova: crie `NNNN_nome.sql` na pasta. Tabela nova precisa de `GRANT ... TO app_user` e RLS; função nova precisa de `GRANT EXECUTE` (o padrão de `PUBLIC` foi revogado só para as funções que já existiam, então revogue também nas novas).
 
@@ -202,6 +204,7 @@ Migração nova: crie `NNNN_nome.sql` na pasta. Tabela nova precisa de `GRANT ..
   - O botão "Exibir resposta" só habilita quando todas as equipes ativas apostaram e responderam (`revealResult`).
   - Ao revelar, abre um modal claro com fundo desfocado, mostrando VERDADEIRO ou FALSO e a justificativa.
 
+- **Cursos e séries** (`courses`): a gestão navega curso (superior) ou série (básico) → turma/disciplina. O mesmo curso pode existir presencial e EAD. Categoria da disciplina em `classes.category` (`CATEGORY_LABEL`). Só exclui curso sem turmas. Agrupamento em `groupCourses`. Professor continua vendo só "Turmas".
 - **Área da turma** (`classes.area`, `AREA_LABEL`): Tecnologia libera questões de código nas atividades.
 - **Questão de código** (`kind = 'code'`, `lab`): base (SQL ou JSON), código inicial, solução, `expected` (gerado por "Rodar e usar como gabarito"), consulta de conferência e linhas em qualquer ordem. Com gabarito, corrige sozinha; sem gabarito ou em `web`, fica `needs_review` até o professor lançar os pontos (`ReviewSheet`). Nota em correção não entra em média, XP nem ranking. O código roda só no navegador do aluno.
 - **Modo prova** (`activities.exam`): responde na tela (entrega só com tudo respondido) ou no papel (só testa; o professor encerra e lança os pontos). Sair da tela cheia, trocar de aba ou recarregar cobre a prova, registra e, por padrão, bloqueia até o professor liberar em "Acompanhar prova". Encerrar recolhe as respostas de quem ainda faz. É dissuasão com registro: o navegador não trava o aparelho (para isso, modo quiosque ou Safe Exam Browser). iPhone não tem tela cheia em página web (evento `nofullscreen`).
@@ -303,6 +306,7 @@ Migração nova: crie `NNNN_nome.sql` na pasta. Tabela nova precisa de `GRANT ..
 11. Login separado: professor em `/login` (sem cadastro) e aluno em `/aluno/login` (login e cadastro), com QR de acesso do aluno no menu do professor.
 12. Saída do Supabase: API própria (Node + Hono) e autenticação própria (bcrypt + cookie JWT) sobre PostgreSQL puro, mantendo RLS e RPCs no banco. Removidos `@supabase/supabase-js`, `src/integrations/supabase`, `supabase/` e `nginx.conf`. O aluno não usa mais e-mail técnico: entra direto com o RA.
 13. Vínculo de professor por convite, área da turma, laboratório de código, modo prova, impressão com logo, massa de testes, Playwright, Context7, skills e agentes.
+14. Visão da instituição por curso ou série, com modalidade e categoria da disciplina.
 
 ## Pendências conhecidas
 
