@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Archive, ChevronRight, Loader2, Pencil, Plus, QrCode, Users } from 'lucide-react';
 import ClassEditDialog from '@/components/ClassEditDialog';
 import PeriodConfigFields from '@/components/PeriodConfigFields';
-import { canManageStaff, canViewOverview } from '@/lib/institution';
+import { AREA_LABEL, canManageStaff, canViewOverview } from '@/lib/institution';
 import ClassOrgFields, { ClassOrg } from '@/components/ClassOrgFields';
 import { PeriodKind, periodSummary } from '@/lib/periods';
 import TeacherLayout from '@/components/TeacherLayout';
@@ -28,7 +28,7 @@ const ClassesPage = () => {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({ name: '', subject: '', school_year: String(new Date().getFullYear()) });
   const [pk, setPk] = useState<{ kind: PeriodKind | null; count: number | null }>({ kind: 'trimestre', count: 2 });
-  const [org, setOrg] = useState<ClassOrg>({ segment: '', shift: null, teacher_id: null });
+  const [org, setOrg] = useState<ClassOrg>({ segment: '', shift: null, teacher_id: null, area: null });
 
   useEffect(() => {
     if (!tenant) return;
@@ -56,6 +56,7 @@ const ClassesPage = () => {
         period_count: pk.kind ? pk.count : null,
         segment: org.segment.trim() || null,
         shift: org.shift as ClassRoom['shift'],
+        area: org.area,
         teacher_id: canManageStaff(tenant.role) && tenant.kind !== 'independente' ? org.teacher_id : undefined,
       });
       toast({ title: 'Turma criada!' });
@@ -105,6 +106,7 @@ const ClassesPage = () => {
                   <div className="min-w-0">
                     <p className="font-display font-semibold text-lg truncate">{c.name}</p>
                     <p className="text-sm text-muted-foreground truncate">{c.subject || 'Sem disciplina'} · {c.school_year} · {periodSummary(c)}</p>
+                    {c.area && <p className="mt-0.5 truncate text-xs text-muted-foreground">{AREA_LABEL[c.area]}</p>}
                     {showTeacher && <p className="mt-0.5 truncate text-xs font-medium text-primary">{c.teacher_name ? `Prof. ${c.teacher_name}` : 'Sem professor'}</p>}
                   </div>
                   <button

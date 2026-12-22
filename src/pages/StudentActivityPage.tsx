@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Loader2, Send, XCircle } from 'lucide-react';
+import { Link, Navigate, useParams } from 'react-router-dom';
+import { ArrowLeft, Loader2, Send, XCircle } from 'lucide-react';
 import StudentShell from '@/components/StudentShell';
 import EmptyState from '@/components/EmptyState';
 import { Button } from '@/components/ui/button';
@@ -10,16 +10,21 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
-import { StudentActivityPayload, friendlyError, getStudentActivity, submitActivity } from '@/lib/classService';
+import StudentQuestion, { isAnswered } from '@/components/StudentQuestion';
+import ActivityHeaderBrand from '@/components/ActivityHeaderBrand';
+import { completeOutputs } from '@/lib/lab';
+import { Answers, StudentActivityPayload, friendlyError, getStudentActivity, submitActivity } from '@/lib/classService';
 import { formatGrade, gradeTone, toTen } from '@/lib/grades';
 
-const LETTERS = 'ABCDEFGH';
+// Rascunho no navegador: recarregar a página não perde o código escrito.
+const draftKey = (id: string) => `classone.rascunho.${id}`;
+const readDraft = (id: string): Answers => { try { return JSON.parse(localStorage.getItem(draftKey(id)) || '{}'); } catch { return {}; } };
 
 const StudentActivityPage = () => {
   const { activityId = '' } = useParams();
   const { toast } = useToast();
   const [data, setData] = useState<StudentActivityPayload | null>(null);
-  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [answers, setAnswers] = useState<Answers>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -27,17 +32,21 @@ const StudentActivityPage = () => {
 
   const load = () =>
     getStudentActivity(activityId)
-      .then(d => { setData(d); if (d.submission) setAnswers(d.submission.answers || {}); })
+      .then(d => { setData(d); setAnswers(d.submission ? d.submission.answers || {} : readDraft(activityId)); })
       .catch(err => setError(friendlyError(err, 'Atividade indisponível.')))
       .finally(() => setLoading(false));
 
   useEffect(() => { setLoading(true); load(); }, [activityId]);
 
+  const canSave = !!data && !data.submission && data.activity.status === 'open';
+  useEffect(() => { if (canSave) localStorage.setItem(draftKey(activityId), JSON.stringify(answers)); }, [answers, canSave, activityId]);
+
   const handleSubmit = async () => {
     setConfirm(false);
     setSending(true);
     try {
-      await submitActivity(activityId, answers);
+      await submitActivity(activityId, await completeOutputs(data!.questions, answers) as Answers);
+      localStorage.removeItem(draftKey(activityId));
       await load();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
@@ -64,7 +73,9 @@ const StudentActivityPage = () => {
   }
 
   const { activity, questions, submission } = data;
-  const answeredCount = questions.filter(q => answers[q.id] !== undefined).length;
+  if (activity.exam && !submission && activity.status === 'open') return <Navigate to={`/aluno/prova/${activity.id}`} replace />;
+  const answeredCount = questions.filter(q => isAnswered(q, answers[q.id])).length;
+  const hidden = !!submission && activity.exam && activity.status !== 'closed';
   const canAnswer = !submission && activity.status === 'open';
 
   return (
@@ -73,15 +84,20 @@ const StudentActivityPage = () => {
         <ArrowLeft className="w-4 h-4" /> Minha área
       </Link>
 
-      <div className="mx-auto max-w-2xl space-y-4">
+      <div className="mx-auto max-w-3xl space-y-4">
         <header className="rounded-2xl border border-border bg-card p-6">
+          <ActivityHeaderBrand institution={data.institution} cls={data.class} />
           <h1 className="text-2xl font-extrabold">{activity.title}</h1>
           {activity.description && <p className="mt-2 text-sm text-muted-foreground whitespace-pre-line">{activity.description}</p>}
           <p className="mt-3 text-xs text-muted-foreground">
-            {questions.length} pergunta{questions.length === 1 ? '' : 's'} · vale {formatGrade(activity.max_score)}
+            {data.question_count} pergunta{data.question_count === 1 ? '' : 's'} · vale {formatGrade(activity.max_score)}
           </p>
 
-          {submission ? (
+          {hidden ? (
+            <p className="mt-4 rounded-lg bg-secondary px-3 py-2 text-sm">Prova entregue. A nota e a correção aparecem quando o professor encerrar a prova para a turma.</p>
+          ) : submission?.needs_review ? (
+            <p className="mt-4 rounded-lg bg-secondary px-3 py-2 text-sm">Entregue. O professor ainda vai corrigir {activity.exam_config?.answer === 'paper' && activity.exam ? 'a sua folha' : 'parte das questões'}, e a nota aparece aqui.</p>
+          ) : submission ? (
             <div className="mt-5 flex items-center gap-4 rounded-xl bg-secondary/60 p-4">
               <div className={`font-display text-4xl font-extrabold ${gradeTone(toTen(submission))}`}>
                 {formatGrade(submission.score)}
@@ -104,38 +120,8 @@ const StudentActivityPage = () => {
         </header>
 
         {questions.map((q, qi) => (
-          <div key={q.id} className="rounded-2xl border border-border bg-card p-5">
-            <p className="mb-1 text-xs font-semibold text-primary">Pergunta {qi + 1} · {q.points} pt{q.points === 1 ? '' : 's'}</p>
-            <p className="mb-4 font-medium whitespace-pre-line">{q.prompt}</p>
-            <div className="space-y-2">
-              {q.options.map((opt, oi) => {
-                const chosen = answers[q.id] === oi;
-                const isCorrect = q.correct_index === oi;
-                let tone = chosen ? 'border-primary bg-primary/15' : 'border-border hover:border-primary/60';
-                if (submission && q.correct_index !== null) {
-                  if (isCorrect) tone = 'border-success bg-success/15';
-                  else if (chosen) tone = 'border-danger bg-danger/15';
-                  else tone = 'border-border opacity-60';
-                }
-                return (
-                  <button
-                    key={oi}
-                    type="button"
-                    disabled={!canAnswer}
-                    onClick={() => setAnswers(prev => ({ ...prev, [q.id]: oi }))}
-                    className={`flex w-full items-center gap-3 rounded-xl border-2 px-3 py-3 text-left text-sm transition-colors disabled:cursor-default ${tone}`}
-                  >
-                    <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-display font-bold ${chosen ? 'bg-primary text-primary-foreground' : 'bg-secondary'}`}>
-                      {LETTERS[oi]}
-                    </span>
-                    <span className="flex-1">{opt}</span>
-                    {submission && isCorrect && <CheckCircle2 className="w-5 h-5 text-success" />}
-                    {submission && chosen && !isCorrect && <XCircle className="w-5 h-5 text-danger" />}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <StudentQuestion key={q.id} q={q} index={qi} answer={answers[q.id]} disabled={!canAnswer} submission={submission}
+            onAnswer={a => setAnswers(prev => ({ ...prev, [q.id]: a }))} />
         ))}
 
         {canAnswer && (

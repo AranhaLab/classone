@@ -243,11 +243,11 @@ const StudentHomePage = () => {
                   {pending.map(a => (
                     <Link
                       key={a.id}
-                      to={`/aluno/atividades/${a.id}`}
+                      to={a.exam ? `/aluno/prova/${a.id}` : `/aluno/atividades/${a.id}`}
                       className="flex items-center gap-4 rounded-xl border-2 border-primary/60 bg-card p-4 hover:shadow-md transition-shadow"
                     >
                       <div className="flex-1 min-w-0">
-                        <p className="font-display font-semibold truncate">{a.title}</p>
+                        <p className="font-display font-semibold truncate">{a.title}{a.exam && <span className="ml-2 rounded bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">Prova</span>}</p>
                         <p className="text-xs text-muted-foreground">{classLabel(a.class_id)} · vale {formatGrade(a.max_score)}</p>
                       </div>
                       <span className="flex items-center gap-1 text-sm font-semibold text-primary">Responder <ChevronRight className="w-4 h-4" /></span>
@@ -291,8 +291,8 @@ const StudentHomePage = () => {
                           </p>
                         </div>
                         <div className="text-right">
-                          <p className={`font-display text-lg font-bold ${gradeTone(ten)}`}>{formatGrade(s.score)}<span className="text-xs text-muted-foreground">/{formatGrade(s.max_score)}</span></p>
-                          <p className="text-[11px] text-muted-foreground">{s.correct_count}/{s.question_count} acertos</p>
+                          {s.needs_review ? <p className="text-xs font-medium text-muted-foreground">em correção</p> : <><p className={`font-display text-lg font-bold ${gradeTone(ten)}`}>{formatGrade(s.score)}<span className="text-xs text-muted-foreground">/{formatGrade(s.max_score)}</span></p>
+                          <p className="text-[11px] text-muted-foreground">{s.correct_count}/{s.question_count} acertos</p></>}
                         </div>
                       </Row>
                     );

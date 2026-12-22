@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import PeriodSelect from '@/components/PeriodSelect';
-import { ArrowLeft, CheckCircle2, Circle, ClipboardPaste, Loader2, Lock, Plus, Save, Trash2 } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Circle, ClipboardPaste, Code2, Loader2, Lock, Plus, Printer, Save, Trash2 } from 'lucide-react';
+import LabQuestionFields from '@/components/lab/LabQuestionFields';
+import ExamConfigFields, { DEFAULT_EXAM } from '@/components/exam/ExamConfigFields';
+import ExamMonitor from '@/components/exam/ExamMonitor';
+import ReviewSheet from '@/components/ReviewSheet';
+import { newLab } from '@/lib/lab';
+import { isTech } from '@/lib/institution';
 import BulkImportDialog from '@/components/BulkImportDialog';
 import type { ParsedQuestion } from '@/lib/bulkImport';
 import TeacherLayout from '@/components/TeacherLayout';
@@ -19,7 +25,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import {
-  ActivityQuestion, ActivityStatus, ClassRoom, ClassStudent, STATUS_LABEL, Submission,
+  ActivityQuestion, ActivityStatus, ExamConfig, fetchAttempts, ClassRoom, ClassStudent, STATUS_LABEL, Submission,
   deleteActivity, deleteSubmission, fetchActivity, fetchClass, fetchClassStudents, fetchSubmissions, friendlyError, saveActivity,
 } from '@/lib/classService';
 import { formatGrade, gradeTone, toTen } from '@/lib/grades';
@@ -28,10 +34,12 @@ import { hasPeriods } from '@/lib/periods';
 const LETTERS = 'ABCDEFGH';
 const today = () => new Date().toISOString().slice(0, 10);
 
-const newQuestion = (kind: 'multiple' | 'truefalse'): ActivityQuestion => ({
+const newQuestion = (kind: 'multiple' | 'truefalse' | 'code'): ActivityQuestion => ({
   position: 0,
   prompt: '',
-  options: kind === 'truefalse' ? ['Verdadeiro', 'Falso'] : ['', '', '', ''],
+  kind: kind === 'code' ? 'code' : 'choice',
+  lab: kind === 'code' ? newLab('sql') : null,
+  options: kind === 'code' ? [] : kind === 'truefalse' ? ['Verdadeiro', 'Falso'] : ['', '', '', ''],
   correct_index: 0,
   points: 1,
 });
@@ -61,6 +69,12 @@ const ActivityEditorPage = () => {
   const [status, setStatus] = useState<ActivityStatus>('draft');
   const [questions, setQuestions] = useState<ActivityQuestion[]>([newQuestion('multiple')]);
 
+  const [exam, setExam] = useState(false);
+  const [examConfig, setExamConfig] = useState<ExamConfig>(DEFAULT_EXAM);
+  const [attempted, setAttempted] = useState(false);
+  const [reviewing, setReviewing] = useState<Submission | null>(null);
+  const [tab, setTab] = useState('editar');
+
   useEffect(() => {
     setLoading(true);
     const load = async () => {
@@ -76,7 +90,12 @@ const ActivityEditorPage = () => {
         setMaxScore(String(activity.max_score));
         setStatus(activity.status);
         setQuestions(qs.length ? qs : [newQuestion('multiple')]);
-        setSubmissions(await fetchSubmissions([activity.id]));
+        setExam(!!activity.exam);
+        setExamConfig(activity.exam ? activity.exam_config ?? DEFAULT_EXAM : DEFAULT_EXAM);
+        const subs = await fetchSubmissions([activity.id]);
+        setSubmissions(subs);
+        if (activity.exam) setAttempted((await fetchAttempts(activity.id)).length > 0);
+        setTab(activity.exam && activity.status === 'open' ? 'prova' : subs.length > 0 ? 'resultados' : 'editar');
       }
     };
     load()
@@ -84,9 +103,16 @@ const ActivityEditorPage = () => {
       .finally(() => setLoading(false));
   }, [classId, activityId, isNew]);
 
-  const locked = submissions.length > 0;
+  const locked = submissions.length > 0 || attempted;
+  const paper = exam && examConfig.answer === 'paper';
+  const canCode = isTech(classRoom?.area) || questions.some(q => q.kind === 'code');
+  const reviewable = submissions.some(s => Object.keys(s.review ?? {}).length > 0);
+  const refresh = async (next?: ActivityStatus) => {
+    if (next) setStatus(next);
+    if (activityId) setSubmissions(await fetchSubmissions([activityId]));
+  };
 
-  const isBlank = (q: ActivityQuestion) => !q.prompt.trim() && q.options.every(o => !o.trim() || o === 'Verdadeiro' || o === 'Falso');
+  const isBlank = (q: ActivityQuestion) => q.kind !== 'code' && !q.prompt.trim() && q.options.every(o => !o.trim() || o === 'Verdadeiro' || o === 'Falso');
 
   const importQuestions = (parsed: ParsedQuestion[], replace: boolean) =>
     setQuestions(prev => [
@@ -118,6 +144,7 @@ const ActivityEditorPage = () => {
     if (questions.length === 0) return 'Adicione pelo menos uma pergunta.';
     for (const [i, q] of questions.entries()) {
       if (!q.prompt.trim()) return `Escreva o enunciado da pergunta ${i + 1}.`;
+      if (q.kind === 'code' && !q.lab) return `Escolha a linguagem da pergunta ${i + 1}.`;
       if (q.options.some(o => !o.trim())) return `Preencha todas as alternativas da pergunta ${i + 1}.`;
       if (!(q.points > 0)) return `A pergunta ${i + 1} precisa valer pelo menos 1 ponto.`;
     }
@@ -140,6 +167,8 @@ const ActivityEditorPage = () => {
           period: hasPeriods(classRoom) ? period : null,
           max_score: Number(maxScore),
           status: finalStatus,
+          exam,
+          exam_config: exam ? examConfig : {},
         },
         locked ? null : questions,
       );
@@ -182,7 +211,8 @@ const ActivityEditorPage = () => {
   }
 
   const totalPoints = questions.reduce((s, q) => s + (Number(q.points) || 0), 0);
-  const avg = submissions.length ? submissions.reduce((s, x) => s + toTen(x), 0) / submissions.length : null;
+  const graded = submissions.filter(s => !s.needs_review);
+  const avg = graded.length ? graded.reduce((s, x) => s + toTen(x), 0) / graded.length : null;
 
   const editor = (
     <div className="grid gap-6 lg:grid-cols-[1fr_18rem]">
@@ -190,7 +220,7 @@ const ActivityEditorPage = () => {
         {locked && (
           <div className="flex items-start gap-3 rounded-xl border border-primary/40 bg-primary/10 p-4 text-sm">
             <Lock className="w-4 h-4 mt-0.5 text-primary shrink-0" />
-            Já existem entregas, então as perguntas estão travadas para não mudar notas já dadas. Ainda dá para mudar título, data, nota e situação.
+            Já existem respostas, então as perguntas estão travadas para não mudar notas já dadas. Ainda dá para mudar título, data, nota e situação.
           </div>
         )}
 
@@ -223,6 +253,9 @@ const ActivityEditorPage = () => {
               placeholder="Enunciado da pergunta"
               className="min-h-[72px] bg-background"
             />
+            {q.kind === 'code' && q.lab ? (
+              <LabQuestionFields lab={q.lab} disabled={locked} onChange={lab => updateQuestion(qi, { lab })} />
+            ) : (
             <div className="space-y-2">
               <p className="text-xs text-muted-foreground">Clique na letra para marcar a resposta certa.</p>
               {q.options.map((opt, oi) => {
@@ -259,6 +292,7 @@ const ActivityEditorPage = () => {
                 </Button>
               )}
             </div>
+            )}
           </div>
         ))}
 
@@ -270,6 +304,11 @@ const ActivityEditorPage = () => {
             <Button variant="outline" className="gap-2" onClick={() => setQuestions(prev => [...prev, newQuestion('truefalse')])}>
               <Plus className="w-4 h-4" /> Verdadeiro ou falso
             </Button>
+            {canCode && (
+              <Button variant="outline" className="gap-2" onClick={() => setQuestions(prev => [...prev.filter(q => !isBlank(q)), newQuestion('code')])}>
+                <Code2 className="w-4 h-4" /> Código ou banco de dados
+              </Button>
+            )}
             <Button variant="outline" className="gap-2" onClick={() => setImportOpen(true)}>
               <ClipboardPaste className="w-4 h-4" /> Colar texto
             </Button>
@@ -280,6 +319,7 @@ const ActivityEditorPage = () => {
               hasItems={questions.some(q => !isBlank(q))}
               onImport={importQuestions}
             />
+            {!canCode && <p className="w-full text-xs text-muted-foreground">Quer exercício de programação ou banco de dados? Em “Editar turma”, defina a área como Tecnologia.</p>}
           </div>
         )}
       </div>
@@ -306,6 +346,7 @@ const ActivityEditorPage = () => {
             </div>
             <PeriodSelect classRoom={classRoom} value={period} onChange={setPeriod} className="col-span-2" />
           </div>
+          <ExamConfigFields exam={exam} config={examConfig} disabled={locked} onChange={(e, c) => { setExam(e); setExamConfig(c); }} />
           <div className="space-y-2">
             <Label>Situação</Label>
             <Select value={status} onValueChange={v => setStatus(v as ActivityStatus)}>
@@ -331,6 +372,11 @@ const ActivityEditorPage = () => {
             <Button variant={status === 'draft' ? 'outline' : 'default'} onClick={() => handleSave()} disabled={saving || Boolean(validation)} className="gap-2">
               <Save className="w-4 h-4" /> Salvar
             </Button>
+            {!isNew && (
+              <Button asChild variant="outline" className="gap-2 bg-transparent">
+                <Link to={`/turmas/${classRoom.id}/atividades/${activityId}/imprimir`}><Printer className="w-4 h-4" /> Imprimir</Link>
+              </Button>
+            )}
             {!isNew && (
               <Button variant="ghost" className="gap-2 text-muted-foreground hover:text-destructive hover:bg-secondary" onClick={() => setConfirmDelete(true)}>
                 <Trash2 className="w-4 h-4" /> Excluir atividade
@@ -362,7 +408,7 @@ const ActivityEditorPage = () => {
           <p className="font-display text-sm font-semibold mb-3">Acerto por pergunta</p>
           <div className="space-y-3">
             {questions.map((q, i) => {
-              const hits = submissions.filter(s => q.id && s.answers?.[q.id] === q.correct_index).length;
+              const hits = submissions.filter(s => { const r = q.id && s.review?.[q.id]; return r ? r.points !== null && r.points >= r.max : q.id && s.answers?.[q.id] === q.correct_index; }).length;
               const pct = Math.round((hits / submissions.length) * 100);
               return (
                 <div key={q.id ?? i}>
@@ -399,12 +445,15 @@ const ActivityEditorPage = () => {
                   <td className="px-4 py-3 font-medium">{st.display_name}</td>
                   <td className="px-4 py-3 text-center">{s ? `${s.correct_count}/${s.question_count}` : '—'}</td>
                   <td className={`px-4 py-3 text-center font-display font-bold ${gradeTone(s ? toTen(s) : null)}`}>
-                    {s ? formatGrade(s.score) : <span className="text-xs font-normal text-muted-foreground">pendente</span>}
+                    {s?.needs_review ? <span className="text-xs font-semibold text-primary">corrigir</span> : s ? formatGrade(s.score) : <span className="text-xs font-normal text-muted-foreground">pendente</span>}
                   </td>
                   <td className="px-4 py-3 text-center text-xs text-muted-foreground">
                     {s ? new Date(s.submitted_at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—'}
                   </td>
-                  <td className="px-2 py-3 text-right">
+                  <td className="whitespace-nowrap px-2 py-3 text-right">
+                    {s && reviewable && Object.keys(s.review ?? {}).length > 0 && (
+                      <Button size="sm" variant={s.needs_review ? 'default' : 'ghost'} className="mr-1 h-8 text-xs" onClick={() => setReviewing(s)}>{s.needs_review ? 'Corrigir' : 'Ver correção'}</Button>
+                    )}
                     {s && (
                       <Button size="sm" variant="ghost" className="h-8 text-xs hover:bg-secondary" onClick={() => handleResetSubmission(s)}>
                         Liberar refazer
@@ -431,17 +480,27 @@ const ActivityEditorPage = () => {
       }
     >
       {isNew ? editor : (
-        <Tabs defaultValue={submissions.length > 0 ? 'resultados' : 'editar'}>
+        <Tabs value={tab} onValueChange={setTab}>
           <TabsList className="mb-6 p-1">
             <TabsTrigger value="editar" className="px-4 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Perguntas</TabsTrigger>
             <TabsTrigger value="resultados" className="px-4 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
               Resultados ({submissions.length})
             </TabsTrigger>
+            {exam && <TabsTrigger value="prova" className="px-4 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Acompanhar prova</TabsTrigger>}
           </TabsList>
           <TabsContent value="editar">{editor}</TabsContent>
           <TabsContent value="resultados">{results}</TabsContent>
+          {exam && <TabsContent value="prova"><ExamMonitor activityId={activityId!} status={status} students={students} questionCount={questions.length} paper={paper} onChanged={refresh} /></TabsContent>}
         </Tabs>
       )}
+
+      <ReviewSheet
+        submission={reviewing}
+        studentName={students.find(st => st.user_id === reviewing?.user_id)?.display_name ?? 'aluno'}
+        questions={questions}
+        onClose={() => setReviewing(null)}
+        onSaved={s => setSubmissions(prev => prev.map(x => (x.id === s.id ? s : x)))}
+      />
 
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>

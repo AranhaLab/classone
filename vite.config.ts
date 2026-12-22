@@ -17,6 +17,16 @@ export default defineConfig(() => ({
     },
   },
   plugins: [
+    // O laboratório roda num iframe isolado (origem "null"), que só carrega arquivos liberados por CORS.
+    {
+      name: "lab-cors",
+      configureServer(server) {
+        server.middlewares.use("/lab", (_req, res, next) => {
+          res.setHeader("Access-Control-Allow-Origin", "*");
+          next();
+        });
+      },
+    },
     react(),
     VitePWA({
       registerType: "autoUpdate",
@@ -46,9 +56,11 @@ export default defineConfig(() => ({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,ico,woff2}"],
+        // Postgres e Python do laboratório são grandes: só baixam quando usados.
+        globIgnores: ["lab/**"],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/api\//, /^\/health$/],
+        navigateFallbackDenylist: [/^\/api\//, /^\/health$/, /^\/lab\//],
         cleanupOutdatedCaches: true,
         runtimeCaching: [
           {

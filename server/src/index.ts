@@ -25,12 +25,26 @@ app.use('/assets/*', async (c, next) => {
   await next();
   c.header('Cache-Control', 'public, max-age=31536000, immutable');
 });
+// Laboratório: roda num iframe isolado (origem "null"), que só busca arquivos daqui e não alcança mais nada.
+app.use('/lab/*', async (c, next) => {
+  await next();
+  c.header('Access-Control-Allow-Origin', '*');
+  if (c.req.path.includes('/vendor/') && !c.req.path.endsWith('versions.js')) c.header('Cache-Control', 'public, max-age=31536000, immutable');
+  const lab = `${c.req.header('x-forwarded-proto') ?? 'http'}://${c.req.header('host')}/lab/`;
+  if (c.req.path.endsWith('.html')) {
+    c.header('Content-Security-Policy', `default-src 'none'; script-src ${lab} blob: 'unsafe-eval'; worker-src ${lab} blob:; connect-src ${lab}; frame-ancestors 'self'`);
+  }
+});
 app.use('*', serveStatic({
   root: dist,
+  precompressed: true,
   onFound: (p, c) => {
     if (!p.includes('/assets/')) c.header('Cache-Control', 'no-cache');
   },
 }));
+// Arquivo que não existe mais é 404, não a página do app (evita HTML servido como JavaScript).
+app.get('/assets/*', c => c.notFound());
+app.get('/lab/*', c => c.notFound());
 
 // SPA: qualquer outra rota devolve o index.html (react-router).
 let indexHtml: string | null = null;

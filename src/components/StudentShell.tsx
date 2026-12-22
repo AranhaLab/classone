@@ -1,13 +1,19 @@
-import { ReactNode } from 'react';
+import { ReactNode, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { LogOut, ScanLine, UserCog } from 'lucide-react';
+import { FlaskConical, LogOut, ScanLine, UserCog } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import ClassOneLogo from '@/components/ClassOneLogo';
 import { useAuth } from '@/context/AuthContext';
+import { fetchMyExam } from '@/lib/classService';
 
 const StudentShell = ({ children }: { children: ReactNode }) => {
   const { signOut } = useAuth();
   const navigate = useNavigate();
+
+  // Prova em andamento: qualquer página da área do aluno volta para ela.
+  useEffect(() => {
+    fetchMyExam().then(e => { if (e.activity_id) navigate(`/aluno/prova/${e.activity_id}`, { replace: true }); }).catch(() => {});
+  }, [navigate]);
 
   return (
     <div className="min-h-screen bg-background bg-grid-pattern">
@@ -17,6 +23,9 @@ const StudentShell = ({ children }: { children: ReactNode }) => {
           <div className="flex items-center gap-1">
           <Button asChild variant="ghost" size="sm" className="gap-1.5 text-xs hover:bg-secondary">
             <Link to="/entrar?ler=1"><ScanLine className="w-3.5 h-3.5" /> Entrar em turma</Link>
+          </Button>
+          <Button asChild variant="ghost" size="sm" className="gap-1.5 text-xs hover:bg-secondary">
+            <Link to="/aluno/laboratorio" aria-label="Laboratório"><FlaskConical className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Laboratório</span></Link>
           </Button>
           <Button asChild variant="ghost" size="sm" className="gap-1.5 text-xs hover:bg-secondary">
             <Link to="/aluno/conta"><UserCog className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Minha conta</span></Link>

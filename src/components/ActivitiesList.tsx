@@ -75,7 +75,9 @@ const ActivitiesList = ({ classId, classes = [], studentCount, period }: Props) 
         <div className="space-y-3">
           {activities.map(a => {
             const subs = submissions.filter(s => s.activity_id === a.id);
-            const avg = subs.length ? subs.reduce((sum, s) => sum + toTen(s), 0) / subs.length : null;
+            const graded = subs.filter(s => !s.needs_review);
+            const toReview = subs.length - graded.length;
+            const avg = graded.length ? graded.reduce((sum, s) => sum + toTen(s), 0) / graded.length : null;
             const cls = classById.get(a.class_id);
             // Notas de quiz ao vivo não têm editor de questões.
             const quiz = isQuizActivity(a);
@@ -90,6 +92,8 @@ const ActivitiesList = ({ classId, classes = [], studentCount, period }: Props) 
                   <div className="flex items-center gap-2">
                     <p className="font-display font-semibold truncate">{a.title}</p>
                     <Badge variant="outline" className={`border-0 ${statusStyle[a.status]}`}>{STATUS_LABEL[a.status]}</Badge>
+                    {a.exam && <Badge className="border-0 bg-primary text-primary-foreground">Prova</Badge>}
+                    {toReview > 0 && <Badge className="border-0 bg-secondary text-foreground">{toReview} para corrigir</Badge>}
                     {quiz && a.kind && <Badge className="border-0 bg-primary text-primary-foreground">{ACTIVITY_KIND_LABEL[a.kind]}</Badge>}
                   </div>
                   <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">

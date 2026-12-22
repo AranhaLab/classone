@@ -27,3 +27,12 @@ dist-ssr
 .env
 .env.*
 !.env.example
+
+# Bibliotecas do laboratório copiadas do node_modules (scripts/copy-lab.mjs)
+public/lab/vendor
+# Playwright
+playwright/.auth
+playwright-report
+test-results
+# Cache do Vite fora de node_modules
+.vite

@@ -35,7 +35,7 @@ export const updateMyName = (full_name: string) => api.patch('/me/profile', { fu
 export const changeMyPassword = (current: string, password: string) => api.post('/me/password', { current, password });
 export const deleteMyAccount = (password: string) => api.post('/me/delete', { password });
 
-export const fetchTenant = (id: string) => api.get<{ id: string; name: string; slug: string; kind: string }>(`/tenants/${id}`);
+export const fetchTenant = (id: string) => api.get<{ id: string; name: string; slug: string; kind: string; logo: string | null }>(`/tenants/${id}`);
 export const updateTenant = (id: string, name: string, kind: string) => api.patch(`/tenants/${id}`, { name, kind });
 
 const t = (tenantId: string) => qs({ tenant_id: tenantId });

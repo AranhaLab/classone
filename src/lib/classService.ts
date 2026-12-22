@@ -1,5 +1,6 @@
 import { api, qs } from '@/lib/api';
 import type { PeriodKind } from '@/lib/periods';
+import type { CodeAnswer, Lab } from '@/lib/lab';
 
 export interface ClassRoom {
   id: string;
@@ -20,6 +21,8 @@ export interface ClassRoom {
   /** Curso (superior) ou série/ano (escola). */
   segment?: string | null;
   shift?: 'manha' | 'tarde' | 'noite' | 'integral' | null;
+  /** Área do conhecimento; 'tecnologia' libera questões de código. */
+  area?: string | null;
 }
 
 export interface ClassStudent {
@@ -46,7 +49,22 @@ export interface Activity {
   kind?: ActivityKind;
   /** Período da disciplina (1..n). */
   period?: number | null;
+  /** Modo prova: tela cheia, saídas registradas, professor acompanha e libera. */
+  exam?: boolean;
+  exam_config?: ExamConfig;
 }
+
+export interface ExamConfig {
+  /** platform = responde e entrega aqui; paper = só testa o código e transcreve para a folha. */
+  answer?: 'platform' | 'paper';
+  duration_min?: number | null;
+  /** Sair da tela bloqueia até o professor liberar. */
+  lock_on_exit?: boolean;
+  block_paste?: boolean;
+}
+
+export type AnswerValue = number | CodeAnswer;
+export type Answers = Record<string, AnswerValue>;
 
 export type ActivityKind = 'questions' | 'quiz_team' | 'quiz_individual';
 
@@ -66,13 +84,19 @@ export interface ActivityQuestion {
   options: string[];
   correct_index: number;
   points: number;
+  kind?: 'choice' | 'code';
+  lab?: Lab | null;
 }
 
 export interface Submission {
   id: string;
   activity_id: string;
   user_id: string;
-  answers: Record<string, number>;
+  answers: Answers;
+  /** Pontos por questão; null = aguarda o professor. */
+  review?: Record<string, { points: number | null; max: number; comment?: string | null }>;
+  /** Falta o professor corrigir alguma questão: a nota ainda não vale. */
+  needs_review?: boolean;
   correct_count: number;
   question_count: number;
   score: number;
@@ -112,11 +136,11 @@ export async function fetchClass(id: string): Promise<ClassRoom> {
   return api.get(`/classes/${id}`);
 }
 
-export async function createClass(input: { tenant_id: string; name: string; subject?: string; school_year: number; period_kind?: PeriodKind | null; period_count?: number | null; teacher_id?: string | null; segment?: string | null; shift?: ClassRoom['shift'] }): Promise<ClassRoom> {
+export async function createClass(input: { tenant_id: string; name: string; subject?: string; school_year: number; period_kind?: PeriodKind | null; period_count?: number | null; teacher_id?: string | null; segment?: string | null; shift?: ClassRoom['shift']; area?: string | null }): Promise<ClassRoom> {
   return api.post('/classes', input);
 }
 
-export async function updateClass(id: string, patch: Partial<Pick<ClassRoom, 'name' | 'subject' | 'school_year' | 'archived' | 'period_kind' | 'period_count' | 'teacher_id' | 'segment' | 'shift'>>) {
+export async function updateClass(id: string, patch: Partial<Pick<ClassRoom, 'name' | 'subject' | 'school_year' | 'archived' | 'period_kind' | 'period_count' | 'teacher_id' | 'segment' | 'shift' | 'area'>>) {
   await api.patch(`/classes/${id}`, patch);
 }
 
@@ -160,6 +184,8 @@ export interface ActivityInput {
   applied_on: string;
   max_score: number;
   status: ActivityStatus;
+  exam?: boolean;
+  exam_config?: ExamConfig;
 }
 
 /** Cria ou atualiza a atividade e substitui as perguntas (null = não mexe nas perguntas). */
@@ -172,6 +198,8 @@ export async function saveActivity(id: string | null, input: ActivityInput, ques
       options: q.options,
       correct_index: q.correct_index,
       points: q.points,
+      kind: q.kind ?? 'choice',
+      lab: q.kind === 'code' ? q.lab : null,
     })),
   });
   return data.id;
@@ -194,6 +222,36 @@ export async function fetchSubmissions(activityIds: string[]): Promise<Submissio
 export async function deleteSubmission(id: string) {
   await api.del(`/submissions/${id}`);
 }
+
+/** Pontos e comentário dados pelo professor (só as questões enviadas mudam). */
+export async function gradeSubmission(id: string, points: Record<string, { points: number | null; comment?: string }>): Promise<Submission> {
+  return normalizeSubmission(await api.rpc('grade_submission', { _submission_id: id, _points: points }));
+}
+
+// ---------- Prova ----------
+export interface ExamAttempt {
+  user_id: string;
+  status: 'active' | 'locked' | 'finished';
+  started_at: string;
+  finished_at: string | null;
+  exits: number;
+  events: { at: string; type: ExamEvent }[];
+  idle_seconds: number;
+  answered: number;
+}
+export type ExamEvent = 'fullscreen' | 'hidden' | 'blur' | 'reload' | 'nofullscreen';
+export const EXAM_EVENT_LABEL: Record<ExamEvent, string> = {
+  fullscreen: 'saiu da tela cheia', hidden: 'trocou de aba ou minimizou', blur: 'foi para outra janela', reload: 'recarregou ou fechou a página', nofullscreen: 'aparelho sem tela cheia',
+};
+export interface ExamPing { status: 'active' | 'locked' | 'finished'; exits: number; seconds_left?: number | null }
+
+export const fetchAttempts = (activityId: string) => api.get<ExamAttempt[]>(`/activities/${activityId}/attempts`);
+export const controlExam = (activityId: string, userId: string, action: 'unlock' | 'finish') =>
+  api.rpc('exam_control', { _activity_id: activityId, _user_id: userId, _action: action });
+export const startExam = (activityId: string) => api.rpc('exam_start', { _activity_id: activityId });
+export const pingExam = (activityId: string, answers: Answers | null, event: ExamEvent | null) =>
+  api.rpc<ExamPing>('exam_ping', { _activity_id: activityId, _answers: answers, _event: event });
+export const fetchMyExam = () => api.get<{ activity_id: string | null }>('/me/exam');
 
 // ---------- Aluno ----------
 export interface ClassPreview {
@@ -236,19 +294,24 @@ export async function fetchMySubmissions(_userId?: string): Promise<Submission[]
 export interface StudentActivityPayload {
   activity: Activity;
   submission: Submission | null;
+  institution: { name: string; logo: string | null; kind: string };
+  class: { name: string; subject: string | null };
+  attempt: { status: ExamAttempt['status']; answers: Answers; exits: number } | null;
+  question_count: number;
   questions: (Omit<ActivityQuestion, 'correct_index'> & { id: string; correct_index: number | null })[];
 }
 
 export async function getStudentActivity(id: string): Promise<StudentActivityPayload> {
   const data = await api.rpc('get_student_activity', { _activity_id: id });
   return {
+    ...data,
     activity: normalizeActivity(data.activity),
     submission: data.submission ? normalizeSubmission(data.submission) : null,
     questions: (data.questions || []).map((q: any) => ({ ...q, points: num(q.points) })),
   };
 }
 
-export async function submitActivity(id: string, answers: Record<string, number>): Promise<Submission> {
+export async function submitActivity(id: string, answers: Answers): Promise<Submission> {
   return normalizeSubmission(await api.rpc('submit_activity', { _activity_id: id, _answers: answers }));
 }
 
@@ -260,6 +323,12 @@ export function friendlyError(err: any, fallback = 'Algo deu errado. Tente novam
   if (msg.includes('class_not_found')) return 'Turma não encontrada. Confira o código.';
   if (msg.includes('already_submitted')) return 'Você já entregou esta atividade.';
   if (msg.includes('activity_closed')) return 'Esta atividade já foi encerrada.';
+  if (msg.includes('exam_locked')) return 'A prova está bloqueada. Peça ao professor para liberar.';
+  if (msg.includes('exam_incomplete')) return 'Responda todas as questões antes de entregar a prova.';
+  if (msg.includes('exam_teacher_finishes')) return 'Esta prova é encerrada pelo professor.';
+  if (msg.includes('exam_not_started')) return 'A prova ainda não foi iniciada.';
+  if (msg.includes('activity_locked')) return 'Já há respostas: as perguntas não podem mais mudar.';
+  if (msg.includes('invalid_points')) return 'Os pontos precisam ficar entre zero e o valor da questão.';
   if (msg.includes('activity_not_available')) return 'Atividade indisponível.';
   if (err?.status === 401) return 'Sua sessão expirou. Entre novamente.';
   if (err?.status === 403) return 'Você não tem permissão para isso.';

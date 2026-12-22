@@ -27,6 +27,8 @@ export interface AppUser {
   terms_accepted_at?: string | null;
   /** Gestor da plataforma (vê todas as instituições). */
   platform_admin?: boolean;
+  /** Professor aceita aparecer na busca das instituições. */
+  discoverable?: boolean;
   /** Mesmo conteúdo em formato de metadados (usado pelas telas). */
   user_metadata: { full_name: string; ra: string | null; account_type: string };
 }

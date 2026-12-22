@@ -4,6 +4,14 @@ Plataforma de sala de aula para professores e alunos. Ela reúne turmas, ativida
 
 O projeto nasceu como **"Mestre do Quiz"**, um quiz de equipes para aulas de Banco de Dados gerado no Lovable. Depois foi renomeado para Class One, virou multitenant e ganhou as áreas de turmas, atividades, notas, chamada e aluno. Também se tornou um PWA. Não depende do Lovable nem do Supabase: tem API e autenticação próprias sobre PostgreSQL, hospedadas na VPS.
 
+## Como trabalhar neste repositório
+
+- Toda mudança segue a skill `desenvolver` (`.claude/skills`). As outras: `context7`, `banco-migracao`, `testes-playwright`, `laboratorio-prova`, `publicar`.
+- Agentes em `.claude/agents`: `developer`, `qa-engineer`, `code-reviewer`, `security-reviewer`.
+- Antes de usar API de biblioteca, consulte o Context7 (`.mcp.json`; ids na skill), na versão instalada.
+- Nada está pronto sem `npm run check` verde (tipos, Vitest e Playwright).
+- Fale com o usuário em português do Brasil.
+
 ## Objetivo do produto
 
 - **Professor**
@@ -28,7 +36,8 @@ O projeto nasceu como **"Mestre do Quiz"**, um quiz de equipes para aulas de Ban
   - **Cargos** (`tenant_members.role`): `owner` = super admin (quem cadastrou a instituição), `admin` = gestor geral, `diretor`, `vice_diretor`, `pedagogo` (escola), `coordenador`, `secretaria`, `monitor`, `member` = professor. Cargos oferecidos por tipo: `rolesFor`.
   - **Permissões** (API, `MANAGE_STAFF` / `VIEW_OVERVIEW` em `routes.ts`, espelhadas em `canManageStaff` / `canViewOverview`): owner, admin, diretor, vice, coordenador e secretaria cadastram equipe, turmas de qualquer professor e o quadro de horários; pedagogo só vê o painel; só owner/admin mexem em gestor geral e nos dados da instituição. Professor (`member`) não vê nada da instituição: só as turmas dele (`teacher_id` ou aula no quadro), com as atividades, notas, chamada, quizzes e alunos delas, e o próprio quadro de horários. Pedagogo lê turmas, notas e presença de todas; monitor lê turmas e faz chamada. A regra está no RLS (`0018`); rotas com `asOwner` usam `user_manages_class(turma, usuário)`.
   - **Contas alheias**: a equipe só corrige nome/RA/senha de aluno que entrou por conta própria numa turma dela (`class_students.self_joined`); incluir o aluno pelo RA não dá esse direito. Senha provisória da equipe só para conta criada pela própria instituição (`tenant_members.account_created`) e que não está em outra. Não afrouxe: qualquer um pode criar instituição em `/cadastro`.
-- **Cadastro** (`/cadastro`): escolha entre **Instituição** (cria instituição + conta do super admin), **Professor** (avulso, ganha um tenant `independente`) e **Aluno** (RA). A gestão cadastra a equipe pelo e-mail: conta existente só é vinculada; conta nova recebe senha provisória mostrada uma vez.
+- **Cadastro** (`/cadastro`): escolha entre **Instituição** (cria instituição + conta do super admin), **Professor** (avulso, ganha um tenant `independente`) e **Aluno** (RA). A gestão cadastra a equipe pelo e-mail: conta existente recebe um convite; conta nova recebe senha provisória mostrada uma vez.
+- **Vínculo de professor** (`staff_invites`): conta criada pela instituição (`account_created`) pertence só a ela. Professor avulso é achado em Equipe → "Buscar professor" (por nome só se `app.users.discoverable`; por e-mail completo sempre), recebe convite e entra se aceitar (`InviteBanner`). Ao sair ou ser removido (`unlinkMember`), perde na hora turmas, notas, quadro e dados da instituição; as turmas ficam com ela, sem professor. Quem fica sem espaço nenhum vira avulso.
 - **Multitenant**: cada instituição é um tenant. Professores são membros do tenant (`tenant_members`). Alunos não são membros; eles se ligam às turmas por `class_students`.
 
 ## Stack
@@ -41,7 +50,8 @@ O projeto nasceu como **"Mestre do Quiz"**, um quiz de equipes para aulas de Ban
 - Front fala com a API por `src/lib/api.ts` (`api.get/post/patch/put/del` e `api.rpc(nome, args)`).
 - `qrcode.react` para o QR Code da turma.
 - `vite-plugin-pwa` (Workbox `generateSW`) para manifest e service worker.
-- Testes: vitest, com pouca cobertura até agora. Lint: eslint. O código existente usa `any` para as tabelas novas e o lint acusa isso; é aceito.
+- **Laboratório** no navegador do aluno: PGlite (PostgreSQL), mingo (MongoDB), Pyodide (Python), JavaScript e HTML/CSS; editor CodeMirror 6.
+- Testes: Vitest (`src/test`) e Playwright (`e2e/`, por perfil). Lint: eslint. O código existente usa `any` para as tabelas novas e o lint acusa isso; é aceito.
 
 Comandos:
 
@@ -51,6 +61,8 @@ npm run dev:api    # API na porta 3000 (lê .env, aplica migrações ao subir)
 npm run dev        # front na 8080; o Vite encaminha /api para a 3000
 npm run build      # gera dist/ (inclui sw.js e manifest.webmanifest)
 npm start          # API + dist/ (produção)
+npm run check      # tipos + Vitest + Playwright
+npm run seed:demo  # massa de testes no banco do .env (-- --remove apaga)
 npx tsc --noEmit -p tsconfig.app.json
 node --env-file=.env server/scripts/create-teacher.ts <email> "<Nome>" [slug] [owner|admin|member]
 ```
@@ -106,6 +118,9 @@ Dockerfile                   build do front + imagem Node com API e front
 | `/cadastro`, `/cadastro/instituicao`, `/cadastro/professor`, `/cadastro/aluno` | público | Escolha do tipo de conta e os três cadastros. |
 | `/instituicao?aba=painel\|equipe\|horarios` | gestão | Painel geral (totais, média, frequência, aulas por turma), equipe (cargo, carga horária × horas no quadro, senha provisória) e quadro de horários semanal (conflito de professor, turma e sala). |
 | `/agenda` ("Meu quadro") | professor em instituição | Aulas da semana dele no quadro e carga contratada. |
+| `/laboratorio`, `/aluno/laboratorio` | professor, aluno | Laboratório livre, sem nota. |
+| `/aluno/prova/:id` | aluno | Modo prova em tela cheia. |
+| `/turmas/:classId/atividades/:id/imprimir` | professor | Folha com a logo, linhas para código, folha de gabarito e respostas. |
 | `/plataforma` | gestor da plataforma | Todas as instituições com responsável e números. |
 | `/aluno/login` | público | Login do aluno (RA e senha) com opção "Ainda não tenho conta". É a tela aberta pelo **QR de acesso do aluno** (botão no menu do professor). |
 | `/entrar`, `/entrar/:code`, `/entrar?ler=1` | público | Entrada na turma por código ou QR (`?ler=1` abre o leitor de câmera). Sem login: cadastro ou login por RA e já entra na turma. Logado: entra direto. |
@@ -156,6 +171,8 @@ As migrações ficam em `server/db/migrations` e a API aplica as pendentes ao su
 17. `0017_instituicao_camadas.sql`: `tenants.kind` aceita `independente` e ganha `created_by`; cargos novos em `tenant_members.role` mais `weekly_hours` (carga contratada) e `teaches`; `app.users.platform_admin`; `classes.teacher_id/segment/shift`; tabela `schedule_slots` (quadro de horários; leitura por membros, escrita só pela API).
 18. `0018_acesso_por_cargo.sql`: acesso por cargo no RLS (`is_tenant_manager`, `teaches_class`, `user_manages_class`, `class_role_in`; `is_class_teacher` e derivadas passam a exigir vínculo com a turma), `quizzes.created_by`, `class_students.self_joined`, `tenant_members.account_created`; auditoria da instituição só para a gestão.
 
+19. `0019_vinculos_lab_prova.sql`: `staff_invites`, `app.users.discoverable`; `classes.area`, `tenants.logo`; `activity_questions.kind/lab`, `activity_submissions.review/needs_review`; `activities.exam/exam_config`, `exam_attempts` e as funções `exam_start`, `exam_ping`, `exam_control`, `grade_submission`.
+
 Migração nova: crie `NNNN_nome.sql` na pasta. Tabela nova precisa de `GRANT ... TO app_user` e RLS; função nova precisa de `GRANT EXECUTE` (o padrão de `PUBLIC` foi revogado só para as funções que já existiam, então revogue também nas novas).
 
 **RPCs pela API:** `POST /api/rpc/:nome` com os argumentos nomeados (ex.: `{ "_code": "ABC123" }`). Só as funções listadas em `RPCS` (`server/src/routes.ts`) são aceitas. Erros `RAISE EXCEPTION 'codigo'` voltam como `{ message: 'codigo' }` (HTTP 400), e o front reconhece pelo texto (`friendlyError`, `quizErrorMessage`).
@@ -184,6 +201,11 @@ Migração nova: crie `NNNN_nome.sql` na pasta. Tabela nova precisa de `GRANT ..
   - Cada equipe aposta e responde V ou F.
   - O botão "Exibir resposta" só habilita quando todas as equipes ativas apostaram e responderam (`revealResult`).
   - Ao revelar, abre um modal claro com fundo desfocado, mostrando VERDADEIRO ou FALSO e a justificativa.
+
+- **Área da turma** (`classes.area`, `AREA_LABEL`): Tecnologia libera questões de código nas atividades.
+- **Questão de código** (`kind = 'code'`, `lab`): base (SQL ou JSON), código inicial, solução, `expected` (gerado por "Rodar e usar como gabarito"), consulta de conferência e linhas em qualquer ordem. Com gabarito, corrige sozinha; sem gabarito ou em `web`, fica `needs_review` até o professor lançar os pontos (`ReviewSheet`). Nota em correção não entra em média, XP nem ranking. O código roda só no navegador do aluno.
+- **Modo prova** (`activities.exam`): responde na tela (entrega só com tudo respondido) ou no papel (só testa; o professor encerra e lança os pontos). Sair da tela cheia, trocar de aba ou recarregar cobre a prova, registra e, por padrão, bloqueia até o professor liberar em "Acompanhar prova". Encerrar recolhe as respostas de quem ainda faz. É dissuasão com registro: o navegador não trava o aparelho (para isso, modo quiosque ou Safe Exam Browser). iPhone não tem tela cheia em página web (evento `nofullscreen`).
+- **Logo** (`tenants.logo`, data URL até 400 mil caracteres): Configurações, só `owner`/`admin`. Aparece nas atividades, provas e impressão.
 
 - **LGPD e termos**:
   - `/termos` e `/privacidade` (`LegalContent.tsx`); controlador e e-mail do encarregado em `src/lib/legal.ts`.
@@ -261,6 +283,8 @@ Migração nova: crie `NNNN_nome.sql` na pasta. Tabela nova precisa de `GRANT ..
 - `.env` com `DATABASE_URL=postgres://postgres:dev@localhost:55433/classone` e um `JWT_SECRET` qualquer de 32+ caracteres.
 - `npm run dev:api` e `npm run dev`; crie um professor com o script e um aluno pela tela `/cadastro`.
 
+- Massa de testes: `npm run seed:demo` cria Faculdade Demo, Colégio Demo, professores avulsos e alunos `DEMO01` a `DEMO08`. A senha vem de `DEMO_PASSWORD` ou é sorteada e mostrada no fim. Rodar de novo refaz do zero, só pelos ids `de300000-…`.
+
 ## Histórico de mudanças
 
 1. Rebrand de Mestre do Quiz para Class One: logo, favicon e paleta. Tela de login. Multitenant (tenants e membros).
@@ -278,6 +302,7 @@ Migração nova: crie `NNNN_nome.sql` na pasta. Tabela nova precisa de `GRANT ..
 10. Quiz ao vivo ligado à turma, por equipe (QR por equipe, alunos por RA, impostor) e individual (enunciado no telão, resposta no celular), com notas lançadas na turma.
 11. Login separado: professor em `/login` (sem cadastro) e aluno em `/aluno/login` (login e cadastro), com QR de acesso do aluno no menu do professor.
 12. Saída do Supabase: API própria (Node + Hono) e autenticação própria (bcrypt + cookie JWT) sobre PostgreSQL puro, mantendo RLS e RPCs no banco. Removidos `@supabase/supabase-js`, `src/integrations/supabase`, `supabase/` e `nginx.conf`. O aluno não usa mais e-mail técnico: entra direto com o RA.
+13. Vínculo de professor por convite, área da turma, laboratório de código, modo prova, impressão com logo, massa de testes, Playwright, Context7, skills e agentes.
 
 ## Pendências conhecidas
 

@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { BarChart3, Building2, CalendarClock, Copy, KeyRound, Loader2, Pencil, Plus, Trash2, Users } from 'lucide-react';
+import { BarChart3, Building2, CalendarClock, Copy, KeyRound, Loader2, Pencil, Plus, Trash2, Users, Search } from 'lucide-react';
 import TeacherLayout from '@/components/TeacherLayout';
 import EmptyState from '@/components/EmptyState';
 import AnimatedNumber from '@/components/AnimatedNumber';
@@ -18,8 +18,8 @@ import { formatGrade, gradeTone } from '@/lib/grades';
 import {
   KIND_LABEL, Overview, ROLE_HELP, ROLE_LABEL, SHIFT_LABEL, ScheduleSlot, StaffMember, StaffRole, WEEKDAYS, WEEKDAY_SHORT,
   addStaff, canManageStaff, canViewOverview, deleteSlot, fetchOverview, fetchPlatformTenants, fetchSchedule, fetchStaff,
-  formatHours, institutionError, removeStaff, resetStaffPassword, rolesFor, saveSlot, updateStaff,
-} from '@/lib/institution';
+  formatHours, institutionError, removeStaff, resetStaffPassword, rolesFor, saveSlot, updateStaff, SentInvite, cancelInvite, fetchInvites } from '@/lib/institution';
+import TeacherSearchDialog from '@/components/TeacherSearchDialog';
 
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? null : Math.round(v * 100));
 const attTone = (v: number | null) => (v === null ? '' : v >= 75 ? 'text-success' : v >= 60 ? 'text-primary' : 'text-destructive');
@@ -106,6 +106,10 @@ const StaffPanel = ({ tenantId, kind, myRole, myId }: { tenantId: string; kind?:
 
   const load = useCallback(() => fetchStaff(tenantId).then(setList).catch(() => setList([])), [tenantId]);
   useEffect(() => { load(); }, [load]);
+  const [invites, setInvites] = useState<SentInvite[]>([]);
+  const [searching, setSearching] = useState(false);
+  const loadInvites = useCallback(() => { if (manage) fetchInvites(tenantId).then(setInvites).catch(() => {}); }, [tenantId, manage]);
+  useEffect(() => { loadInvites(); }, [loadInvites]);
 
   const startNew = () => { setEditing(null); setForm({ full_name: '', email: '', role: 'member', weekly_hours: '', teaches: true }); setOpen(true); };
   const startEdit = (m: StaffMember) => {
@@ -124,7 +128,8 @@ const StaffPanel = ({ tenantId, kind, myRole, myId }: { tenantId: string; kind?:
       } else {
         const r = await addStaff(tenantId, form);
         if (r.temp_password) setTemp({ name: form.full_name, email: form.email, password: r.temp_password });
-        else toast({ title: 'Pessoa vinculada', description: 'Ela já tinha conta e passa a ver a instituição no login.' });
+        else toast({ title: 'Convite enviado', description: 'Essa pessoa já tem conta. Ela entra na equipe quando aceitar.' });
+        loadInvites();
       }
       setOpen(false);
       load();
@@ -136,7 +141,7 @@ const StaffPanel = ({ tenantId, kind, myRole, myId }: { tenantId: string; kind?:
   };
 
   const remove = async (m: StaffMember) => {
-    if (!window.confirm(`Tirar ${m.full_name} da instituição? A conta da pessoa continua existindo.`)) return;
+    if (!window.confirm(`Tirar ${m.full_name} da instituição? A pessoa perde o acesso às turmas, notas e horários daqui na hora. As turmas ficam com a instituição, sem professor. A conta dela continua existindo como professor avulso.`)) return;
     try { await removeStaff(tenantId, m.id); load(); } catch (err) { toast({ title: institutionError(err, 'Não foi possível remover.'), variant: 'destructive' }); }
   };
   const reset = async (m: StaffMember) => {
@@ -149,7 +154,19 @@ const StaffPanel = ({ tenantId, kind, myRole, myId }: { tenantId: string; kind?:
 
   return (
     <div className="space-y-4">
-      {manage && <div className="flex justify-end"><Button onClick={startNew} className="gap-2"><Plus className="h-4 w-4" /> Cadastrar pessoa</Button></div>}
+      {manage && <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={() => setSearching(true)} className="gap-2"><Search className="h-4 w-4" /> Buscar professor</Button><Button onClick={startNew} className="gap-2"><Plus className="h-4 w-4" /> Cadastrar pessoa</Button></div>}
+      {invites.length > 0 && (
+        <div className="space-y-2 rounded-xl border border-dashed border-border p-4">
+          <p className="text-sm font-semibold">Convites aguardando resposta</p>
+          {invites.map(i => (
+            <div key={i.id} className="flex items-center gap-3 text-sm">
+              <span className="min-w-0 flex-1 truncate">{i.full_name} · <span className="text-muted-foreground">{ROLE_LABEL[i.role]}</span></span>
+              <Button size="sm" variant="ghost" onClick={() => cancelInvite(tenantId, i.id).then(loadInvites)}>Cancelar convite</Button>
+            </div>
+          ))}
+        </div>
+      )}
+      <TeacherSearchDialog open={searching} onOpenChange={setSearching} tenantId={tenantId} roles={roles} onInvited={loadInvites} />
       <div className="space-y-2">
         {list.map(m => {
           const contracted = m.weekly_hours ? Number(m.weekly_hours) : null;
@@ -171,7 +188,7 @@ const StaffPanel = ({ tenantId, kind, myRole, myId }: { tenantId: string; kind?:
                   {m.role !== 'owner' && m.id !== myId && (
                     <>
                       {m.can_reset_password && <Button size="icon" variant="ghost" title="Nova senha provisória" onClick={() => reset(m)}><KeyRound className="h-4 w-4" /></Button>}
-                      <Button size="icon" variant="ghost" title="Remover" onClick={() => remove(m)}><Trash2 className="h-4 w-4" /></Button>
+                      <Button size="icon" variant="ghost" title="Remover" aria-label={`Tirar ${m.full_name}`} onClick={() => remove(m)}><Trash2 className="h-4 w-4" /></Button>
                     </>
                   )}
                 </div>
@@ -186,7 +203,7 @@ const StaffPanel = ({ tenantId, kind, myRole, myId }: { tenantId: string; kind?:
           <form onSubmit={submit} className="space-y-4">
             <DialogHeader>
               <DialogTitle>{editing ? `Editar ${editing.full_name}` : 'Cadastrar pessoa'}</DialogTitle>
-              <DialogDescription>{editing ? 'Cargo, carga horária e se dá aula.' : 'Se o e-mail já tiver conta de professor, ela só é vinculada. Senão, criamos a conta com senha provisória.'}</DialogDescription>
+              <DialogDescription>{editing ? 'Cargo, carga horária e se dá aula.' : 'Criamos a conta com senha provisória, e ela pertence só a esta instituição. Se o e-mail já tiver conta, a pessoa recebe um convite.'}</DialogDescription>
             </DialogHeader>
             {!editing && (
               <>

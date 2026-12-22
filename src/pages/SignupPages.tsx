@@ -51,6 +51,7 @@ export const TeacherSignupPage = ({ mode }: { mode: 'institution' | 'teacher' })
   const [f, setF] = useState({ institution_name: '', kind: 'faculdade' as InstitutionKind, full_name: '', email: '', password: '', confirm: '' });
   const [show, setShow] = useState(false);
   const [accepted, setAccepted] = useState(false);
+  const [discoverable, setDiscoverable] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF(v => ({ ...v, [k]: e.target.value }));
@@ -65,7 +66,7 @@ export const TeacherSignupPage = ({ mode }: { mode: 'institution' | 'teacher' })
     setError(null);
     try {
       const me = await api.post(inst ? '/auth/signup-institution' : '/auth/signup-teacher', {
-        institution_name: f.institution_name, kind: f.kind, full_name: f.full_name, email: f.email, password: f.password, accept_terms: true,
+        institution_name: f.institution_name, kind: f.kind, full_name: f.full_name, email: f.email, password: f.password, accept_terms: true, discoverable,
       });
       applyMe(me);
       navigate(inst ? '/instituicao' : '/turmas', { replace: true });
@@ -84,7 +85,7 @@ export const TeacherSignupPage = ({ mode }: { mode: 'institution' | 'teacher' })
           <p className="mb-1 font-display text-xs font-semibold uppercase tracking-wider text-primary">{inst ? 'Cadastro de instituição' : 'Professor independente'}</p>
           <h2 className="text-2xl font-bold">{inst ? 'Sua instituição' : 'Sua conta de professor'}</h2>
           <p className="text-sm text-muted-foreground">
-            {inst ? 'Quem cadastra vira o super admin: depois cadastra coordenação, professores, turmas e horários.' : 'Sem vínculo com instituição. Se depois uma instituição cadastrar você pelo mesmo e-mail, as duas aparecem no login.'}
+            {inst ? 'Quem cadastra vira o super admin: depois cadastra coordenação, professores, turmas e horários.' : 'Sem vínculo com instituição. Se uma instituição quiser você na equipe, chega um convite e você decide.'}
           </p>
         </div>
         {inst && (
@@ -128,6 +129,12 @@ export const TeacherSignupPage = ({ mode }: { mode: 'institution' | 'teacher' })
         <p className="text-[11px] text-muted-foreground">
           Mínimo de 8 caracteres.{f.confirm && f.password !== f.confirm ? ' As senhas não conferem.' : ''}
         </p>
+        {!inst && (
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" checked={discoverable} onChange={e => setDiscoverable(e.target.checked)} className="mt-1 h-4 w-4 accent-[#ea9216]" />
+            <span>Quero que instituições me encontrem pelo nome para me convidar. <span className="text-muted-foreground">Dá para mudar em Configurações.</span></span>
+          </label>
+        )}
         <TermsCheckbox checked={accepted} onChange={setAccepted} />
         {error && <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
         <Button type="submit" className="h-11 w-full font-display font-semibold" disabled={!valid || busy}>

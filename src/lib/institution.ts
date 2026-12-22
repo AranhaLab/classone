@@ -70,6 +70,13 @@ export const canManageStaff = (role?: string | null) => !!role && MANAGE_STAFF.i
 export const canViewOverview = (role?: string | null) => canManageStaff(role) || role === 'pedagogo';
 export const canEditInstitution = (role?: string | null) => role === 'owner' || role === 'admin';
 
+/** Área do conhecimento da turma. Tecnologia libera questões de código e banco de dados. */
+export const AREA_LABEL: Record<string, string> = {
+  tecnologia: 'Tecnologia', exatas: 'Ciências exatas', engenharias: 'Engenharias', humanas: 'Ciências humanas', linguagens: 'Linguagens e letras',
+  natureza: 'Ciências da natureza', saude: 'Saúde', negocios: 'Negócios e gestão', direito: 'Direito', educacao: 'Educação', artes: 'Artes e design', outra: 'Outra',
+};
+export const isTech = (area?: string | null) => area === 'tecnologia';
+
 export const SHIFT_LABEL: Record<string, string> = { manha: 'Manhã', tarde: 'Tarde', noite: 'Noite', integral: 'Integral' };
 export const WEEKDAYS = ['', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
 export const WEEKDAY_SHORT = ['', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
@@ -123,12 +130,26 @@ const q = (params: Record<string, string | undefined | null>) => {
 
 export const fetchStaff = (tenantId: string) => api.get<StaffMember[]>(`/admin/staff${q({ tenant_id: tenantId })}`);
 export const addStaff = (tenantId: string, input: { full_name: string; email: string; role: StaffRole; weekly_hours: string; teaches: boolean }) =>
-  api.post<{ id: string; temp_password: string | null }>('/admin/staff', { tenant_id: tenantId, ...input });
+  api.post<{ id: string; temp_password: string | null; invited: boolean }>('/admin/staff', { tenant_id: tenantId, ...input });
 export const updateStaff = (tenantId: string, userId: string, patch: Partial<{ role: StaffRole; weekly_hours: string | null; teaches: boolean }>) =>
   api.patch(`/admin/staff/${userId}`, { tenant_id: tenantId, ...patch });
 export const removeStaff = (tenantId: string, userId: string) => api.del(`/admin/staff/${userId}${q({ tenant_id: tenantId })}`);
 export const resetStaffPassword = (tenantId: string, userId: string) =>
   api.post<{ temp_password: string }>(`/admin/staff/${userId}/password`, { tenant_id: tenantId });
+
+export interface TeacherFound { id: string; full_name: string; email: string; invited: boolean }
+export interface SentInvite { id: string; full_name: string; role: StaffRole; created_at: string }
+export interface ReceivedInvite { id: string; role: StaffRole; institution: string; kind: string; logo: string | null; weekly_hours: string | null }
+export const searchTeachers = (tenantId: string, text: string) => api.get<TeacherFound[]>(`/admin/teachers${q({ tenant_id: tenantId, q: text })}`);
+export const fetchInvites = (tenantId: string) => api.get<SentInvite[]>(`/admin/invites${q({ tenant_id: tenantId })}`);
+export const inviteTeacher = (tenantId: string, userId: string, input: { role: StaffRole; weekly_hours: string; teaches: boolean }) =>
+  api.post('/admin/invites', { tenant_id: tenantId, user_id: userId, ...input });
+export const cancelInvite = (tenantId: string, id: string) => api.del(`/admin/invites/${id}${q({ tenant_id: tenantId })}`);
+export const fetchMyInvites = () => api.get<ReceivedInvite[]>('/me/invites');
+export const answerInvite = (id: string, accept: boolean) => api.post(`/me/invites/${id}`, { accept });
+export const leaveInstitution = (tenantId: string) => api.post('/me/leave', { tenant_id: tenantId });
+export const setDiscoverable = (discoverable: boolean) => api.patch('/me/discoverable', { discoverable });
+export const saveLogo = (tenantId: string, logo: string | null) => api.put(`/tenants/${tenantId}/logo`, { logo });
 
 export const fetchSchedule = (tenantId: string, filter: { teacherId?: string; classId?: string } = {}) =>
   api.get<ScheduleSlot[]>(`/schedule${q({ tenant_id: tenantId, teacher_id: filter.teacherId, class_id: filter.classId })}`);
@@ -145,6 +166,9 @@ export const INSTITUTION_ERRORS: Record<string, string> = {
   room_conflict: 'A sala já está ocupada nesse horário.',
   invalid_time: 'Horário inválido: o fim precisa ser depois do início.',
   already_member: 'Essa pessoa já faz parte da instituição.',
+  already_invited: 'Essa pessoa já tem um convite pendente.',
+  belongs_to_institution: 'Essa conta foi criada por outra instituição e pertence só a ela.',
+  invalid_logo: 'Use uma imagem PNG, JPG ou WebP.',
   email_is_student: 'Esse e-mail é de uma conta de aluno.',
   invalid_email: 'E-mail inválido.',
   user_already_exists: 'Já existe uma conta com esse e-mail. Entre pelo login.',

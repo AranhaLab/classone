@@ -1,12 +1,13 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { ArrowLeftRight, Building2, CalendarClock, Globe, ChevronRight, ChevronsLeft, ClipboardList, Ellipsis, GraduationCap, LogOut, QrCode, Settings, Trophy, UserCog, Users } from 'lucide-react';
+import { ArrowLeftRight, Building2, CalendarClock, Globe, ChevronRight, ChevronsLeft, ClipboardList, Ellipsis, FlaskConical, GraduationCap, LogOut, QrCode, Settings, Trophy, UserCog, Users } from 'lucide-react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import QrFullscreen from '@/components/QrFullscreen';
 import { studentAccessUrl } from '@/lib/studentAuth';
 import { Button } from '@/components/ui/button';
 import ClassOneLogo, { ClassOneMark } from '@/components/ClassOneLogo';
 import { useAuth } from '@/context/AuthContext';
+import InviteBanner from '@/components/InviteBanner';
 import { cn } from '@/lib/utils';
 import { ROLE_LABEL, StaffRole, canViewOverview } from '@/lib/institution';
 
@@ -17,6 +18,7 @@ const NAV: NavItem[] = [
   { to: '/gamificacao', label: 'Gamificação', short: 'Jogos', icon: Trophy, mobile: true },
   { to: '/atividades', label: 'Atividades', icon: ClipboardList, mobile: true },
   { to: '/notas', label: 'Notas', icon: GraduationCap, mobile: true },
+  { to: '/laboratorio', label: 'Laboratório', icon: FlaskConical, mobile: false },
   { to: '/alunos', label: 'Alunos', icon: UserCog, mobile: false },
   { to: '/configuracoes', label: 'Configurações', icon: Settings, mobile: false },
 ];
@@ -186,6 +188,7 @@ const TeacherLayout = ({ title, subtitle, actions, children }: Props) => {
               {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
             </div>
           )}
+          <InviteBanner />
           {children}
         </div>
       </main>

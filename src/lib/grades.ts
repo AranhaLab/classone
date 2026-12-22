@@ -53,6 +53,7 @@ export function studentPeriodAverage(
   const values: number[] = [];
   for (const a of graded) {
     const s = submissions.find(x => x.activity_id === a.id && x.user_id === userId);
+    if (s?.needs_review) continue; // o professor ainda vai corrigir
     if (s) values.push(toTen(s));
     else if (missingAsZero && a.status === 'closed') values.push(0);
   }
@@ -62,7 +63,7 @@ export function studentPeriodAverage(
 
 // ---------- Gamificação do aluno ----------
 export function xpOf(submissions: Submission[]) {
-  return Math.round(submissions.reduce((sum, s) => sum + toTen(s) * 10, 0));
+  return Math.round(submissions.reduce((sum, s) => sum + (s.needs_review ? 0 : toTen(s) * 10), 0));
 }
 
 export const XP_PER_LEVEL = 200;
